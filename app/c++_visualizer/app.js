@@ -4,6 +4,7 @@ import {setupWorkspaceLayout} from './workspace-layout.js';
 import {setupCodeEditor} from './code-editor.js';
 const $ = id => document.getElementById(id);
 const code = $('code'), input = $('input'), programName = $('program-name');
+const exerciseText = $('exercise-text');
 let token = '', examples = [], steps = [], position = 0, timer = null, version = 0, retainedMemory = null;
 let selectedVariable = null, lastRenderedStep = null, retainedCalls = null;
 let manualSession = null, resumeAfterInput = false;
@@ -33,7 +34,12 @@ const flowEditor = new FlowchartEditor($('flow-pane'), {
   saved: storage.get('flowchart'),
   onChange(document, metadataOnly = false) {
     storage.set('flowchart', document);
-    if (mode === 'flow' && !metadataOnly) { programName.value = JSON.parse(document).title || ''; invalidate(); }
+    if (mode === 'flow' && !metadataOnly) {
+      const {title = '', exercise = ''} = JSON.parse(document);
+      programName.value = title;
+      exerciseText.value = exercise;
+      invalidate();
+    }
   },
   onEdit() { invalidate(); }
 });
@@ -50,10 +56,17 @@ function setMode(next, initial = false) {
   $('mode-flow').setAttribute('aria-pressed', String(mode === 'flow'));
   $('program-language').textContent = mode === 'flow' ? 'Diagramma a blocchi' : 'C++'+$('cpp-standard').value;
   programName.value = mode === 'flow' ? flowEditor.document.title || '' : storage.get('program-name') || '';
+  exerciseText.value = (mode === 'flow' ? flowEditor.document.exercise : storage.get('program-exercise')) ?? '';
   input.value = storage.get(mode === 'cpp' ? 'input' : 'flow-input') ?? '';
   storage.set('mode', mode);
   codeEditor.sync();
   if (!initial) invalidate();
+}
+function setCppMetadata(title, exercise = '') {
+  programName.value = title;
+  exerciseText.value = exercise;
+  storage.set('program-name', title);
+  storage.set('program-exercise', exercise);
 }
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -490,11 +503,13 @@ const codeEditor = setupCodeEditor(code, $('tab-size'), storage, {
 });
 $('edit').addEventListener('click', () => { invalidate(); codeEditor.focus(); });
 $('new').addEventListener('click', () => {
-  $('examples').value = ''; code.value = ''; input.value = ''; programName.value = ''; storage.set('program-name', ''); invalidate(); codeEditor.focus();
+  $('examples').value = ''; code.value = ''; input.value = '';
+  setCppMetadata(''); invalidate(); codeEditor.focus();
 });
 $('examples').addEventListener('change', () => {
   const example = $('examples').value === '' ? null : examples[Number($('examples').value)];
-  code.value = example?.code ?? ''; input.value = example?.input ?? ''; programName.value = example?.title ?? ''; storage.set('program-name', programName.value); invalidate(); codeEditor.focus();
+  code.value = example?.code ?? ''; input.value = example?.input ?? '';
+  setCppMetadata(example?.title ?? ''); invalidate(); codeEditor.focus();
 });
 $('run').addEventListener('click', async () => {
   codeEditor.clearDiagnostics();
@@ -556,6 +571,7 @@ $('cpp-to-flow').addEventListener('click', async () => {
     if(!response.ok)throw new Error(result.error||'Conversione non riuscita.');
     const document=FlowchartCore.validate(result.document);
     document.title = programName.value;
+    document.exercise = exerciseText.value;
     FlowchartCore.generate(document);
     storage.set('flow-input',sourceInput);setMode('flow');flowEditor.replace(document);
     flowEditor.message('C++ importato: il sorgente originale è conservato. Annulla ripristina il diagramma precedente.');
@@ -597,23 +613,27 @@ $('help-toggle').addEventListener('click', () => {
 });
 $('download').addEventListener('click', () => {
   const name = ProgramFiles.filename(programName.value, '.cpp');
-  ProgramFiles.download(code.value, name, 'text/plain');
+  ProgramFiles.download(ProgramFiles.cppWithExercise(code.value, exerciseText.value), name, 'text/plain');
   $('source-status').textContent = 'File preparato: ' + name + '. Lo trovi nei download del browser.';
 });
 programName.addEventListener('input', () => {
   programName.value = programName.value.replace(/[\u0000-\u001f\u007f]/g, '');
-  if (mode === 'flow') flowEditor.setTitle(programName.value);
+  if (mode === 'flow') flowEditor.setMetadata({title: programName.value});
   else storage.set('program-name', programName.value);
+});
+exerciseText.addEventListener('input', () => {
+  if (mode === 'flow') flowEditor.setMetadata({exercise: exerciseText.value});
+  else storage.set('program-exercise', exerciseText.value);
 });
 $('open-cpp').addEventListener('click', () => $('cpp-file').click());
 $('cpp-file').addEventListener('change', async () => {
   const file = $('cpp-file').files[0]; if (!file) return;
   const requestVersion = version;
   try {
-    const source = await ProgramFiles.readCpp(file);
+    const {source, exercise} = await ProgramFiles.readCpp(file);
     if (requestVersion !== version) throw new Error('Il programma è cambiato durante l’apertura. Ripeti Apri .cpp.');
-    code.value = source; programName.value = ProgramFiles.baseName(file.name); input.value = ''; $('examples').value = '';
-    storage.set('program-name', programName.value); invalidate();
+    code.value = source; input.value = ''; $('examples').value = '';
+    setCppMetadata(ProgramFiles.baseName(file.name), exercise); invalidate();
     $('source-status').textContent = 'Aperto: ' + file.name;
   } catch (error) { $('error').textContent = 'Apertura non riuscita: ' + error.message; $('error').hidden = false; }
   finally { $('cpp-file').value = ''; }

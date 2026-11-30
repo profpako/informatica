@@ -84,6 +84,23 @@ assert.match(inferred.code,/string nome;/);
 assert.ok(!inferred.code.includes("#include <type_traits>"));
 assert.ok(!inferred.code.includes("#include <iomanip>"));
 assert.ok(!generated.code.includes("return 0;"));
+const contextual = C.blank();
+contextual.functions.push({id:'doppio',name:'raddoppia',returnType:'void',params:[{name:'valore',type:'int',mode:'reference'}],body:[make('assign',{expression:'valore *= 2'})]});
+contextual.functions[0].body = [
+  make('input',{target:'numero\nlimite\nprezzo\nindice\nargomento\nlibero\nint esplicito'}),
+  make('declare',{name:'v',size:'3',init:'1,2,3'}),
+  make('for',{condition:'i < limite',body:[make('if',{condition:'numero % 2 == 0',then:[
+    make('output',{expression:'v[indice + 1]\n"libero % 2"'})]})]}),
+  make('while',{condition:'prezzo > 0 && prezzo < 2.5'}),
+  make('call',{callee:'doppio',args:'argomento'}),
+  make('if',{condition:'esplicito < 2.5'}),
+  make('input',{target:'testo'}),
+  make('input',{target:'testo',mode:'line'})
+];
+const contextualCode = C.generate(contextual).code;
+for (const name of ['numero','limite','indice','argomento','esplicito']) assert.match(contextualCode,new RegExp(`int ${name};`));
+for (const name of ['prezzo','libero']) assert.match(contextualCode,new RegExp(`double ${name};`));
+assert.match(contextualCode,/string testo;\n    cin >> testo;\n    getline\(cin, testo\);/);
 const scoped = C.blank();
 scoped.functions[0].body = [make('input',{target:'int scelta'}),make('if',{condition:'scelta > 0',
   then:[make('assign',{expression:'numero = 7\nsaluto = "Ciao"'}),make('declare',{name:'lavoro'})],

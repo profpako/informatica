@@ -142,9 +142,10 @@ La sintassi dei campi segue le convenzioni concordate, simili ad AlgoBuild:
 - **Assegnamento**: uno per riga, per esempio `area = base * altezza` e `i = i + 1`,
   senza punto e virgola. Una nuova variabile ricava il tipo dal primo assegnamento:
   `n = 0` crea un int, `prezzo = 2.5` un double, `nome = "Ada"` una string.
-- **Input**: una variabile per riga. `base` crea un double se non esiste;
-  `int altezza` o `string nome` specificano il tipo iniziale. Una variabile già
-  dichiarata conserva il suo tipo. Le celle si scrivono come `v[i]` dopo aver
+- **Input**: una variabile per riga. `int altezza` o `string nome` specificano il tipo.
+  Il diagramma deduce il tipo degli input senza dichiarazione da come sono usati.
+  Per esempio, `numero % 2` indica un intero. Nei casi ambigui usa `double`.
+  Una variabile già dichiarata conserva il suo tipo. Le celle si scrivono come `v[i]` dopo aver
   dichiarato l'array. I valori si possono preparare prima oppure inserire nella
   console, una variabile alla volta, scegliendo Inserimento input.
   **Tipo lettura → Riga completa** usa getline e crea una string se nuova.
@@ -152,6 +153,7 @@ La sintassi dei campi segue le convenzioni concordate, simili ad AlgoBuild:
   Le espressioni sono mostrate in sequenza: **OUT** continua sulla stessa riga,
   **OUTLN** aggiunge un solo a capo alla fine del blocco. Gli spazi desiderati
   vanno inseriti nelle stringhe. Non servono cin, cout o gli operatori di stream.
+  Quando si aggiunge un blocco Input o Output, una finestra chiede subito il contenuto.
 - **Dichiarazione**: resta disponibile per scegliere tipo, nome, inizializzazione,
   array, puntatori, riferimenti e costanti. Non occorre dichiarare prima ogni scalare.
 - **Condizioni e cicli**: usare `==`, `!=`, `&&`, `||`, `!`; il for ha tre campi,
@@ -196,12 +198,13 @@ La scelta è ricordata e vale anche per il codice C++. Il numero del passo corre
 compare anche direttamente sulla barra, sopra il cursore: segue l’avanzamento,
 l’animazione e lo spostamento manuale senza uscire dai bordi.
 
-**Salva** esporta il documento `.flow.json`; **Apri** lo ripristina. Entrambi sono
+**Salva** esporta il documento `.json`. **Apri** lo ripristina. Entrambi sono
 accanto al nome del programma. Nuovo diagramma ed Esempio area sono annullabili. Il diagramma è
 anche ricordato nel browser, separatamente dal codice C++ e dai suoi input.
 I documenti delle versioni 1 e 2 vengono aggiornati al formato 3 conservando
 blocchi e identificatori. **Altro → Esporta PNG** scarica l'intero diagramma della subroutine
 selezionata su fondo bianco, anche se parte del disegno è fuori dall'area visibile.
+Usa il nome del programma e aggiunge il nome della subroutine per i diagrammi diversi da main.
 Mantiene testo e colori correnti ed esclude i + di modifica. Le dimensioni sono
 limitate a 8192 pixel per lato e 32 megapixel; diagrammi molto grandi vengono ridotti.
 Questo formato JSON è del visualizzatore, non un file nativo di AlgoBuild.
@@ -219,6 +222,8 @@ avviene nel browser dopo il caricamento dei componenti WASM.
   destra sotto la sezione della memoria; **Scarica C++ generato** lo salva come `.cpp`.
   Cliccando un blocco si evidenziano le righe corrispondenti e la prima viene
   portata in vista. Le istruzioni di un blocco multilinea vengono evidenziate insieme.
+  Per togliere la selezione, clicca di nuovo il blocco, clicca sullo sfondo del
+  diagramma o premi Esc con il focus sul diagramma.
   Il pulsante di modalità **C++** torna al sorgente originale conservato: le modifiche
   successive al diagramma non sovrascrivono automaticamente quell'editor.
 
@@ -248,24 +253,28 @@ indica la riga del costrutto escluso; non viene prodotta una conversione parzial
 
 ## Salvare e riaprire i programmi
 
-Scrivere un **Nome programma**, per esempio Area del rettangolo. **Salva .cpp**
-scarica il sorgente con quel nome; **Apri .cpp** carica un file UTF-8 fino a 30.000
-byte e ne usa il nome. Il contenuto è validato prima di sostituire l'editor; un
-file non leggibile lascia il programma corrente disponibile. L'apertura di un
-nuovo sorgente svuota gli input del precedente programma.
+Scrivere un **Nome programma**, per esempio Area del rettangolo, e inserire la
+traccia nel campo facoltativo **Testo dell’esercizio**. **Salva .cpp** usa il
+nome scelto e scrive la traccia in un commento all’inizio del file.
+**Apri .cpp** legge il nome dal file e ripristina la traccia nel suo campo.
+Il sorgente UTF-8 può contenere fino a 30.000 byte di codice oltre alla traccia.
+Il contenuto è validato prima di sostituire l’editor. L’apertura di un nuovo
+sorgente svuota gli input del precedente programma.
 
-In modalità Flowchart, **Salva** scarica un `.flow.json` con il nome
-scelto e tutte le subroutine. **Apri** ripristina anche il nome; per i
+In modalità Flowchart puoi scrivere la traccia nel campo **Testo dell’esercizio**.
+Il browser la ricorda e **Salva** la include nel `.json` insieme al nome
+e a tutte le subroutine. **Apri** ripristina il diagramma e la traccia. Per i
 vecchi documenti senza titolo viene usato il nome del file. **Scarica C++ generato**
-usa lo stesso nome del diagramma. Nuovo programma/diagramma riparte senza nome.
-I nomi del C++ e del Flowchart sono ricordati separatamente; la conversione porta
-il nome del sorgente nel nuovo diagramma. Rinominare non interrompe l'esecuzione.
+include la stessa traccia come commento. Nuovo programma o diagramma svuota nome
+e traccia. Il browser ricorda nome e traccia separatamente per le due modalità.
+**C++ → Flowchart** copia entrambi nel nuovo diagramma. Modificare questi campi lascia
+l’esecuzione disponibile.
 
 I file si trovano nei download del browser, oppure nella cartella scelta dal
-browser. Senza un nome viene usato programma.cpp o programma.flow.json. Spazi e
+browser. Senza un nome viene usato programma.cpp o programma.json. Spazi e
 accenti vengono conservati; i caratteri non validi per un nome di file sono rimossi.
-Il `.cpp` contiene il solo sorgente, il JSON il diagramma modificabile: gli input
-restano nel browser e non sono inclusi nei file.
+Il `.cpp` contiene il sorgente e l’eventuale traccia. Il JSON contiene il diagramma
+modificabile e la relativa traccia. Gli input restano nel browser.
 
 ## Input durante l'esecuzione
 

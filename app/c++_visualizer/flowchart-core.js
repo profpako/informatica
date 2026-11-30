@@ -78,6 +78,8 @@ const FlowchartCore = (() => {
     if(document.scope!==undefined&&!['function','cpp'].includes(document.scope))fail('Ambito delle variabili non valido.');
     if (document.title !== undefined && (typeof document.title !== 'string' || document.title.length > 80 || /[\u0000-\u001f\u007f]/.test(document.title)))
       fail('Nome programma non valido: usa al massimo 80 caratteri su una riga.');
+    if (document.exercise !== undefined && (typeof document.exercise !== 'string' || document.exercise.length > 10000))
+      fail('Testo dell’esercizio non valido: usa al massimo 10.000 caratteri.');
     const ids = new Set(); let count = 0;
     function unique(value) {
       if (typeof value !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,60}$/.test(value) || ids.has(value))
@@ -150,6 +152,84 @@ const FlowchartCore = (() => {
       || and.length > 1 && !(and.length === 2 && and[0] === '');
     return grouped ? `(${source})` : source;
   }
+  function inferInputs(fn, symbols, functions) {
+    const inputs = new Map([...symbols].filter(([, item]) => item.type === null)
+      .map(([name, item]) => [name, {item, hints: new Set(), exact: new Set()}]));
+    if (!inputs.size) return;
+    const tokens = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_]\w*|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fF]?(?![\w.])|==|!=|<=|>=|\+\+|--|%=|&&|\|\||<<|>>|[^\s]/g;
+    const comparisons = ['<', '>', '<=', '>=', '==', '!='];
+    const boundaries = [undefined, '(', ')', '&&', '||', '?', ':', ','];
+    const literalType = value => {
+      if (/^(true|false)$/.test(value)) return 'bool';
+      if (/^"(?:\\.|[^"\\])*"$/.test(value)) return 'string';
+      if (/^'(?:\\.|[^'\\])'$/.test(value)) return 'char';
+      if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[fF]?$/.test(value))
+        return /[.eEfF]/.test(value) ? 'double' : 'int';
+      return null;
+    };
+    const typeOf = value => {
+      const item = symbols.get(value);
+      const type = item?.type?.replace(/^const /, '').replace(/\s*&$/, '');
+      return types.includes(type) ? type : literalType(item?.initializer ?? value);
+    };
+    const hint = (name, type, exact = false) => {
+      if (type) inputs.get(name)?.[exact ? 'exact' : 'hints'].add(type);
+    };
+    const scalar = source => source.replace(/^[+-]\s+/, sign => sign.trim());
+    function inspect(source, assignment = false) {
+      const parts = (source?.match(tokens) || []).filter(token => !/^\/[/\*]/.test(token));
+      if (assignment && parts[1] === '=') hint(parts[0], typeOf(scalar(parts.slice(2).join(' '))));
+      for (const [index, part] of parts.entries()) {
+        const before = parts[index - 1], after = parts[index + 1];
+        if (!inputs.has(part)) continue;
+        if (['%', '%='].includes(after) || before === '%' ||
+            before === '[' && (after === ']' ||
+              ['+', '-'].includes(after) && literalType(parts[index + 2]) === 'int' && parts[index + 3] === ']'))
+          hint(part, 'int', true);
+        if (before === '++' || before === '--' || after === '++' || after === '--') hint(part, 'int');
+        if (comparisons.includes(after) && boundaries.includes(before)) {
+          const sign = ['+', '-'].includes(parts[index + 2]) ? parts[index + 2] : '';
+          const operand = index + (sign ? 3 : 2);
+          if (boundaries.includes(parts[operand + 1]))
+            hint(part, typeOf(sign ? sign + parts[operand] : parts[operand]));
+        }
+        if (comparisons.includes(before) && boundaries.includes(after)) {
+          const sign = ['+', '-'].includes(parts[index - 3]) ? parts[index - 3] : '';
+          if (boundaries.includes(parts[index - (sign ? 4 : 3)]))
+            hint(part, typeOf(sign ? sign + parts[index - 2] : parts[index - 2]));
+        }
+      }
+    }
+    function visit(list) {
+      for (const node of list) {
+        if (node.kind === 'assign') node.expression.split(/\r?\n/).forEach(row => inspect(row, true));
+        if (node.kind === 'for') { inspect(node.init.replace(/^int\s+/, ''), true); inspect(node.update, true); }
+        if (['if','for','while','do'].includes(node.kind)) inspect(node.condition);
+        if (node.kind === 'declare') { inspect(node.init); inspect(node.size); }
+        if (node.kind === 'input') inspect(node.target);
+        if (node.kind === 'output' || node.kind === 'return') inspect(node.expression);
+        if (node.kind === 'call') {
+          const callee = functions.get(node.callee);
+          hint(node.result?.trim(), callee.returnType);
+          splitOutside(node.args || '', ',').forEach((arg, index) => {
+            inspect(arg);
+            const param = callee.params[index];
+            if (!param || param.mode === 'array') return;
+            if (param.mode !== 'pointer') hint(arg, param.type, param.mode === 'reference');
+            else if (arg.startsWith('&')) hint(arg.slice(1).trim(), param.type, true);
+          });
+        }
+        for (const key of ['then','else','body']) if (Array.isArray(node[key])) visit(node[key]);
+      }
+    }
+    visit(fn.body);
+    // shortcut: indizi sintattici locali; usare il contesto semantico del compilatore per espressioni più complesse.
+    for (const {item, hints, exact} of inputs.values()) {
+      if (exact.size === 1) item.type = [...exact][0];
+      else if (hints.size === 1) item.type = [...hints][0];
+      else item.type = 'double';
+    }
+  }
   function generate(document) {
     validate(document);
     const cppScope=document.scope==='cpp';
@@ -193,6 +273,7 @@ const FlowchartCore = (() => {
       const match = /^([A-Za-z_]\w*)\s*=(?!=)([\s\S]+)$/.exec(source);
       // Solo bozza interna: Clang risolve il tipo prima di anteprima, download ed esecuzione.
       const item = match ? register(match[1], `std::decay_t<decltype(${stringValue(match[2].trim())})>`, node, depth, root) : null;
+      if (item) item.initializer = match[2].trim();
       return { source: match ? `${match[1]} = ${match[2].trim()}` : source, item };
     }
     function analyze(list, depth, root) {
@@ -220,8 +301,10 @@ const FlowchartCore = (() => {
               if (typed) fail('Dichiara prima tipo e dimensione dell’array, poi leggi le sue celle senza tipo.', node.id);
               if (!symbols.has(target.split('[')[0])) fail('Dichiara l’array prima di leggere le sue celle.', node.id);
             }
-            const item = !target.includes('[') ? register(target, typed?.[1] || (node.mode==='line'?'string':'double'), node, depth, root) : null;
+            const type = typed?.[1] || (node.mode === 'line' ? 'string' : null);
+            const item = !target.includes('[') ? register(target, type, node, depth, root) : null;
             const known = symbols.get(target);
+            if (known?.type === null && type) known.type = type;
             if (typed && !item && types.includes(known?.type) && typed[1] !== known.type) fail(`${target} è già di tipo ${known.type}: il tipo rimane stabile.`, node.id);
             if(node.mode==='line'&&known&&types.includes(known.type)&&known.type!=='string')fail('getline richiede una variabile di tipo string.',node.id);
             return { target, item };
@@ -299,6 +382,7 @@ const FlowchartCore = (() => {
       if (fn.id !== 'main' && fn.returnType !== 'void' && !hasReturn(fn.body)) fail(`Aggiungi Restituisci nella funzione ${fn.name}.`, fn.id);
       symbols = new Map(fn.params.map(p => [p.name, {type:p.type}])); plans = new Map(); hoists = new Map();
       for (const node of fn.body) analyze([node], 1, node.id);
+      inferInputs(fn, symbols, functions);
       emit(signature(fn) + ' {', fn, fn.id + ':start', 'start');
       sequence(fn.body, fn, 1);
       emit('}', fn, fn.id + ':end', 'end'); emit('');

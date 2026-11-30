@@ -2,6 +2,10 @@
 const FlowchartEditor = (() => {
   const C = FlowchartCore;
   const menuLabels = {...C.kinds, for:'Ciclo FOR', while:'Ciclo WHILE', do:'Ciclo DO-WHILE'};
+  const ioFields = {
+    input: ['target', 'Variabili da leggere'],
+    output: ['expression', 'Espressioni da mostrare']
+  };
   const el = (tag, text, className) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -85,7 +89,7 @@ const FlowchartEditor = (() => {
       });
       this.openButton = this.button('Apri', () => this.file.click(), files); this.openButton.setAttribute('aria-label', 'Apri diagramma');
       const save = this.button('Salva', () => {
-        const name = ProgramFiles.filename(this.document.title || '', '.flow.json');
+        const name = ProgramFiles.filename(this.document.title || '', '.json');
         ProgramFiles.download(JSON.stringify(this.document, null, 2), name, 'application/json');
         this.message('File preparato: ' + name + '. Lo trovi nei download del browser.');
       }, files, 'flow-save'); save.setAttribute('aria-label', 'Salva diagramma');
@@ -116,6 +120,9 @@ const FlowchartEditor = (() => {
       this.scopeNote=el('p','Importato da C++: dichiarazioni e durata delle variabili seguono gli ambiti C++, compreso il contatore locale al FOR.','flow-status');this.scopeNote.hidden=true;
       this.canvas = el('div', undefined, 'flow-canvas'); this.canvas.tabIndex = 0;
       this.canvas.addEventListener('scroll',()=>this.hideForTooltip());
+      this.canvas.addEventListener('click', event => {
+        if (this.selected && !event.target.closest('.flow-node[role="button"]')) this.selectBlock(null, this.canvas);
+      });
       this.canvas.setAttribute('aria-label', 'Diagramma di flusso: seleziona un blocco per modificarlo'); this.root.append(this.canvas);
       this.inspector = el('div', undefined, 'flow-inspector'); this.root.append(this.inspector);
       const palette = el('div', undefined, 'flow-palette');
@@ -133,7 +140,11 @@ const FlowchartEditor = (() => {
       this.pasteButton = this.button('Incolla blocco', () => this.pasteNode(), blockActions);this.pasteButton.title='Incolla il blocco copiato nella posizione scelta (Ctrl/Cmd+V)';
       this.root.append(palette);
       this.root.addEventListener('keydown',event=>{
-        if(!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||event.target.closest('input,textarea,select,[contenteditable="true"]'))return;
+        if(event.target.closest('dialog,input,textarea,select,[contenteditable="true"]'))return;
+        if(event.key==='Escape'&&this.selected&&!this.kindMenu.matches(':popover-open')) {
+          event.preventDefault(); this.selectBlock(null, this.canvas); return;
+        }
+        if(!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey)return;
         const key=event.key.toLowerCase();
         if(key==='c'&&this.selected&&!window.getSelection()?.toString()){event.preventDefault();this.copyNode();}
         if(key==='v'&&this.copiedNode&&!this.running){event.preventDefault();this.pasteNode();}
@@ -156,7 +167,13 @@ const FlowchartEditor = (() => {
       const preview = el('section', undefined, 'flow-preview'); preview.setAttribute('aria-label', 'C++ generato'); preview.append(el('h3', 'C++ generato'));
       preview.append(this.scopeNote);
       this.source = el('pre'); this.source.tabIndex = 0; this.source.setAttribute('aria-label', 'Sorgente C++ generato dal diagramma'); preview.append(this.source);
-      this.button('Scarica C++ generato', async () => { try { const source = await this.getSource(); ProgramFiles.download(source.code, ProgramFiles.filename(this.document.title || '', '.cpp'), 'text/plain'); } catch {} }, preview);
+      this.button('Scarica C++ generato', async () => {
+        try {
+          const {code} = await this.getSource();
+          const name = ProgramFiles.filename(this.document.title || '', '.cpp');
+          ProgramFiles.download(ProgramFiles.cppWithExercise(code, this.document.exercise), name, 'text/plain');
+        } catch {}
+      }, preview);
       this.options.sourceRoot.append(preview);
     }
     chooseKind(kind) {
@@ -199,8 +216,8 @@ const FlowchartEditor = (() => {
       this.kindMenu.style.top=top+'px';
       this.kindMenu.querySelector('[role="menuitem"]')?.focus({preventScroll:true});
     }
-    setTitle(title) {
-      this.document.title = title;
+    setMetadata(fields) {
+      Object.assign(this.document, fields);
       this.options.onChange(JSON.stringify(this.document), true);
     }
     async exportPng() {
@@ -210,6 +227,8 @@ const FlowchartEditor = (() => {
         const original=this.canvas.querySelector('svg');
         if(!original)throw new Error('Nessun diagramma da esportare.');
         const fn=this.document.functions.find(fn=>fn.id===this.fnId);
+        const suffix = fn.id === 'main' ? '' : ' - ' + ProgramFiles.filename(fn.name, '');
+        const name = ProgramFiles.filename(this.document.title || '', suffix + '.png');
         const drawing=original.cloneNode(true), originals=[original,...original.querySelectorAll('*')], copies=[drawing,...drawing.querySelectorAll('*')];
         const properties=['fill','stroke','stroke-width','stroke-dasharray','stroke-linejoin','stroke-linecap','font-family','font-size','font-weight','text-anchor','paint-order','text-decoration'];
         originals.forEach((node,index)=>{const style=getComputedStyle(node);for(const property of properties)copies[index].style.setProperty(property,style.getPropertyValue(property));});
@@ -226,25 +245,29 @@ const FlowchartEditor = (() => {
         context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.scale(scale,scale);context.drawImage(image,0,0,width,height);
         const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
         if(!blob)throw new Error('Impossibile creare il PNG.');
-        const name=fn.name.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,60)||'diagramma';
-        ProgramFiles.download(blob,'flowchart-'+name+'.png','image/png');this.message('PNG esportato: intero diagramma di '+fn.name+'().');
+        ProgramFiles.download(blob,name,'image/png');this.message('PNG esportato: '+name);
       } catch(error) { this.message('Esportazione non riuscita: '+error.message,true); }
       finally {if(url)URL.revokeObjectURL(url);this.pngButton.disabled=false;}
     }
     message(text, error = false) { this.status.textContent = text; this.status.hidden = !text; this.status.classList.toggle('flow-error', error); }
     mutate(action, openProperties = false) {
       if (this.running) return;
-      const previous = JSON.stringify(this.document);
+      const current = this.document;
+      const previous = JSON.stringify(current);
       try { action(); C.validate(this.document); }
       catch (error) { this.document = JSON.parse(previous); this.render(); this.message(error.message, true); return; }
-      this.history.push(previous); if (this.history.length > 30) this.history.shift();
+      this.history.push({previous, replaced: this.document !== current});
+      if (this.history.length > 30) this.history.shift();
       this.options.onChange(JSON.stringify(this.document)); this.render();
       if (openProperties) this.functionProps.open = true;
     }
     replace(doc) { this.mutate(() => { this.document = doc; this.fnId = 'main'; this.selected = null; }); }
     undo() {
       if (this.running || !this.history.length) return;
-      this.document = JSON.parse(this.history.pop()); this.selected = null;
+      const {title, exercise} = this.document;
+      const {previous, replaced} = this.history.pop();
+      this.document = JSON.parse(previous); this.selected = null;
+      if (!replaced) Object.assign(this.document, {title, exercise});
       if (!this.document.functions.some(fn => fn.id === this.fnId)) this.fnId = 'main';
       this.options.onChange(JSON.stringify(this.document)); this.render();
     }
@@ -295,7 +318,7 @@ const FlowchartEditor = (() => {
       for (const control of [this.newButton,this.exampleButton,this.openButton,this.addFunction,this.kindSelect,this.insertion,this.addButton]) control.disabled = this.running;
       this.undoButton.disabled = this.running || !this.history.length;
       this.pasteButton.disabled = this.running || !this.copiedNode;
-      this.renderFunction(fn); this.renderInspector(fn); this.renderGraph(); this.preview();
+      this.renderFunction(fn); this.renderInspector(); this.renderGraph(); this.preview();
     }
     preview() {
       try {
@@ -367,7 +390,13 @@ const FlowchartEditor = (() => {
       }, controls); remove.disabled = this.running;
       this.functionForm.append(controls);
     }
-    renderInspector(fn) {
+    ioHint(kind, mode) {
+      if (kind === 'output') return 'Una per riga, per esempio "Area: " e, nella riga successiva, area.';
+      if (this.document.scope === 'cpp') return 'Una variabile o una cella per riga, già dichiarata nel suo ambito C++.';
+      if (mode === 'line') return 'Una variabile string per riga. Una nuova variabile senza tipo nasce string.';
+      return 'Una per riga, per esempio base, int altezza o v[i]. Se ometti il tipo, il diagramma lo deduce dall’uso.';
+    }
+    renderInspector() {
       this.inspector.replaceChildren();
       const found = C.locate(this.document,this.selected), node = found?.node;
       this.inspector.classList.toggle('flow-inspector-empty', !node);
@@ -390,11 +419,11 @@ const FlowchartEditor = (() => {
         this.field(fields,'Costante',String(node.constant),value=>{node.constant=value==='true';},[['false','No'],['true','Sì · const']]);
       } else if(node.kind==='input') {
         if(node.grouping==='chain')this.inspector.append(el('p','Lettura C++ concatenata: la console mostra un’unica risposta per le variabili del blocco.','flow-hint'));
-        field('Variabili da leggere','target',null,this.document.scope==='cpp'?'Una variabile o una cella per riga, già dichiarata nel suo ambito C++.':node.mode==='line'?'Una variabile string per riga. Una nuova variabile senza tipo nasce string.':'Una per riga: base, int altezza, string nome oppure v[i]. Una nuova variabile senza tipo nasce double.',true);
+        field(ioFields.input[1],'target',null,this.ioHint('input', node.mode),true);
         this.field(fields,'Tipo lettura',node.mode||'token',value=>{node.mode=value;},[['token','Parola o numero · cin'],['line','Riga completa · getline']]);
         field('Domanda nella console (facoltativa)','prompt');
       } else if(node.kind==='output') {
-        field('Espressioni da mostrare','expression',null,'Una per riga, per esempio "Area: " e, nella riga successiva, area.',true);
+        field(ioFields.output[1],'expression',null,this.ioHint('output'),true);
         field('Fine output','ending',[['OUTLN','OUTLN · vai a capo alla fine'],['OUT','OUT · continua sulla stessa riga']]);
       } else if(node.kind==='assign') field('Assegnamenti','expression',null,'Uno per riga: area = base * altezza oppure i = i + 1. Una nuova variabile ricava il tipo dal primo assegnamento.',true);
       else if(['if','while','for','do'].includes(node.kind)) {
@@ -438,10 +467,57 @@ const FlowchartEditor = (() => {
       else if(['then','else','body'].includes(where)&&found&&Array.isArray(found.node[where]))position={fn:fn.id,parent:found.node.id,branch:where,index:found.node[where].length};
       return position;
     }
-    insertNode(position,kind,copied=null) {
-      this.mutate(()=>{this.selected=C.insertAt(this.document,position,kind,copied).id;});
+    insertNode(position,kind,copied=null,anchor=this.addButton) {
+      if (!copied && Object.hasOwn(ioFields, kind)) {
+        this.configureIO(position, kind, anchor);
+        return;
+      }
+      this.commitNode(position, kind, copied);
+    }
+    configureIO(position, kind, anchor) {
+      const [key, caption] = ioFields[kind];
+      const dialog = el('dialog', undefined, 'flow-io-dialog');
+      const title = el('h3', 'Nuovo blocco ' + C.kinds[kind]); title.id = C.id();
+      dialog.setAttribute('aria-labelledby', title.id);
+      const form = el('form');
+      const label = el('label', caption, 'flow-field');
+      const input = el('textarea'); input.rows = 4; input.maxLength = 1000;
+      input.required = true; input.autofocus = true; input.spellcheck = false;
+      const hint = el('small', this.ioHint(kind)); hint.id = C.id();
+      input.setAttribute('aria-describedby', hint.id);
+      label.append(input, hint);
+      const actions = el('div', undefined, 'flow-files');
+      this.button('Annulla', () => dialog.close(), actions);
+      const submit = el('button', 'Aggiungi blocco', 'flow-add'); submit.type = 'submit'; actions.append(submit);
+      form.append(title, label, actions); dialog.append(form); this.root.append(dialog);
+      input.addEventListener('input', () => input.setCustomValidity(''));
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const content = input.value.trim();
+        if (!content) { input.setCustomValidity('Scrivi il contenuto del blocco.'); input.reportValidity(); return; }
+        dialog.close('insert');
+        this.commitNode(position, kind, null, {[key]: content});
+      });
+      dialog.addEventListener('close', () => {
+        dialog.remove();
+        if (dialog.returnValue !== 'insert') (anchor.isConnected ? anchor : this.addButton).focus({preventScroll:true});
+      });
+      dialog.showModal();
+    }
+    commitNode(position, kind, copied, fields) {
+      this.mutate(() => {
+        const node = C.insertAt(this.document, position, kind, copied);
+        Object.assign(node, fields);
+        this.selected = node.id;
+      });
       this.inspector.querySelector('input:not(:disabled),textarea:not(:disabled),select:not(:disabled)')?.focus({preventScroll:true});
       this.canvas.querySelector(`[data-node="${this.selected}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+    selectBlock(id, focusNode = this.canvas) {
+      this.selected = id;
+      this.renderInspector(); this.renderGraph(); this.paintSource(!!id);
+      const focus = focusNode === this.canvas ? focusNode : this.canvas.querySelector(`[data-node="${focusNode.dataset.node}"]`);
+      focus?.focus({preventScroll:true});
     }
     renderGraph() {
       this.closeKindMenu(); this.hideForTooltip();
@@ -479,8 +555,8 @@ const FlowchartEditor = (() => {
           const title=svg('title');title.textContent=description;group.append(title,svg('path',{d,class:'flow-edge-hit'}));
           const disc=svg('circle',{cx,cy,r:7,class:'flow-insert-disc','aria-hidden':'true'});
           const plus=svg('text',{x:cx,y:cy+4,class:'flow-insert-plus','text-anchor':'middle','aria-hidden':'true'});plus.textContent='+';group.append(handle,disc,plus);
-          group.addEventListener('click',event=>{event.stopPropagation();this.openKindMenu(handle,kind=>this.insertNode(position,kind),{x:event.clientX,y:event.clientY},caption,position);});
-          group.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();this.openKindMenu(handle,kind=>this.insertNode(position,kind),null,caption,position);}});
+          group.addEventListener('click',event=>{event.stopPropagation();this.openKindMenu(handle,kind=>this.insertNode(position,kind,null,handle),{x:event.clientX,y:event.clientY},caption,position);});
+          group.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();this.openKindMenu(handle,kind=>this.insertNode(position,kind,null,handle),null,caption,position);}});
         }
         if(edge.text){const [x,y]=edge.points[Math.min(1,edge.points.length-1)];const text=svg('text',{x:x+7,y:y-8});text.textContent=edge.text.length>35?edge.text.slice(0,32)+'…':edge.text;group.append(text);}
         drawing.append(group);
@@ -513,7 +589,8 @@ const FlowchartEditor = (() => {
         }
         if(node.shape!=='join' && C.locate(this.document,node.owner)) {
           group.setAttribute('role','button');group.setAttribute('tabindex','0');group.setAttribute('aria-label',C.kinds[C.locate(this.document,node.owner).node.kind]+': '+node.text);
-          const select=()=>{this.selected=node.owner;this.renderInspector(this.document.functions.find(f=>f.id===this.fnId));this.renderGraph();this.paintSource(true);this.canvas.querySelector(`[data-node="${node.id}"]`)?.focus({preventScroll:true});};
+          group.setAttribute('aria-pressed', String(node.owner === this.selected));
+          const select=()=>this.selectBlock(this.selected===node.owner?null:node.owner,group);
           group.addEventListener('click',select);group.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();select();}});
         }
         if(node.owner===this.selected)group.classList.add('flow-selected');drawing.append(group);

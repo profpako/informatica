@@ -36,7 +36,15 @@
   <main id="workspace-layout">
     <section id="workspace-pane" class="workspace" aria-labelledby="code-title">
       <div class="panel-heading"><div><h2 id="code-title">Il programma</h2><span id="program-language">C++17</span></div><label id="cpp-examples" class="example-label">Esempio (facoltativo) <select id="examples"><option value="">Nessun esempio</option></select></label><div class="source-modes" role="group" aria-label="Modalità di scrittura"><button id="mode-cpp" type="button" aria-pressed="true">C++</button><button id="mode-flow" type="button" aria-pressed="false">Flowchart</button></div></div>
-      <div class="program-file"><label for="program-name">Nome programma</label><input id="program-name" type="text" maxlength="80" placeholder="Es. Area del rettangolo" autocomplete="off" aria-describedby="program-file-hint"><div id="flow-file-actions" class="flow-file-actions" role="group" aria-label="File del programma" hidden></div><p id="program-file-hint">Il nome viene usato per i file salvati sul computer.</p></div>
+      <div class="program-file">
+        <label for="program-name">Nome programma</label><input id="program-name" type="text" maxlength="80" placeholder="Es. Area del rettangolo" autocomplete="off" aria-describedby="program-file-hint">
+        <div id="flow-file-actions" class="flow-file-actions" role="group" aria-label="File del programma" hidden></div>
+        <p id="program-file-hint">Il nome viene usato per i file salvati sul computer.</p>
+        <div class="program-exercise">
+          <label for="exercise-text">Testo dell’esercizio</label>
+          <textarea id="exercise-text" rows="3" maxlength="10000"></textarea>
+        </div>
+      </div>
       <div id="cpp-pane">
       <div class="editor" id="editor-shell"><div id="gutter" aria-hidden="true"></div><textarea id="code" aria-label="Codice C++" aria-describedby="code-edit-hint" placeholder="Scrivi qui il tuo programma C++…" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea><pre id="code-view" aria-label="Codice in esecuzione" tabindex="0" hidden></pre></div>
       <span id="code-edit-hint" hidden>Parentesi abbinate e rientro automatico. Tab e Shift+Tab regolano il rientro. Suggerimenti automatici o Ctrl+Spazio: scegli con le frecce, accetta con Invio o Tab, chiudi con Esc. Ctrl/Cmd+F cerca. Senza menu aperti, Esc seguito da Tab esce dall'editor.</span>
