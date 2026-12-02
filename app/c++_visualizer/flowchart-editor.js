@@ -6,6 +6,17 @@ const FlowchartEditor = (() => {
     input: ['target', 'Variabili da leggere'],
     output: ['expression', 'Espressioni da mostrare']
   };
+  const conditionField = ['condition', 'Condizione', 'Es. numero > 0', true];
+  const controlFields = {
+    if: [conditionField],
+    while: [conditionField],
+    do: [conditionField],
+    for: [
+      ['init', 'Inizializzazione (facoltativa)', 'Es. i = 0'],
+      ['condition', 'Condizione', 'Es. i < 10', true],
+      ['update', 'Incremento (facoltativo)', 'Es. i = i + 1']
+    ]
+  };
   const el = (tag, text, className) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -140,9 +151,14 @@ const FlowchartEditor = (() => {
       this.pasteButton = this.button('Incolla blocco', () => this.pasteNode(), blockActions);this.pasteButton.title='Incolla il blocco copiato nella posizione scelta (Ctrl/Cmd+V)';
       this.root.append(palette);
       this.root.addEventListener('keydown',event=>{
-        if(event.target.closest('dialog,input,textarea,select,[contenteditable="true"]'))return;
+        if(event.target.isContentEditable || event.target.closest('dialog,input,textarea,select,[role="menu"]'))return;
         if(event.key==='Escape'&&this.selected&&!this.kindMenu.matches(':popover-open')) {
           event.preventDefault(); this.selectBlock(null, this.canvas); return;
+        }
+        if (['Delete', 'Backspace'].includes(event.key) && this.selected && !this.running &&
+            !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey &&
+            !window.getSelection()?.toString()) {
+          event.preventDefault(); this.removeNode(); return;
         }
         if(!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey)return;
         const key=event.key.toLowerCase();
@@ -426,11 +442,8 @@ const FlowchartEditor = (() => {
         field(ioFields.output[1],'expression',null,this.ioHint('output'),true);
         field('Fine output','ending',[['OUTLN','OUTLN · vai a capo alla fine'],['OUT','OUT · continua sulla stessa riga']]);
       } else if(node.kind==='assign') field('Assegnamenti','expression',null,'Uno per riga: area = base * altezza oppure i = i + 1. Una nuova variabile ricava il tipo dal primo assegnamento.',true);
-      else if(['if','while','for','do'].includes(node.kind)) {
-        if(node.kind==='for') field('Inizializzazione','init',null,'Esempio: i = 0');
-        field('Condizione','condition',null,'Esempio: i < 3 oppure numero > 0');
-        if(node.kind==='for') field('Aggiornamento','update',null,'Esempio: i = i + 1');
-        this.inspector.append(el('p',node.kind==='if'?'Seleziona Inserisci nel ramo Vero o Falso per aggiungere i blocchi dei due percorsi.':'Seleziona Inserisci nel corpo del ciclo per aggiungere le istruzioni da ripetere.','flow-hint'));
+      else if(Object.hasOwn(controlFields, node.kind)) {
+        if (this.running) for (const [key, caption] of controlFields[node.kind]) field(caption, key);
       } else if(node.kind==='call') {
         if(node.declareType)field('Tipo del risultato dichiarato','declareType',C.types.map(t=>[t,t]));
         field('Subroutine chiamata','callee',[['','Scegli una subroutine'],...this.document.functions.filter(f=>f.id!=='main').map(f=>[f.id,f.name+'()'])]);
@@ -438,15 +451,30 @@ const FlowchartEditor = (() => {
         field('Destinazione risultato (facoltativa)','result',null,'Lascia vuoto per una procedura void.');
       } else if(node.kind==='return') field('Valore restituito','expression',null,'Per una procedura void lascia vuoto.');
       else this.inspector.append(el('p',node.kind==='break'?'Termina il ciclo che contiene questo blocco.':'Passa al prossimo controllo del ciclo, eseguendo prima l’aggiornamento se è un for.'));
-      this.inspector.append(fields);
+      if (fields.childElementCount) this.inspector.append(fields);
       const actions = el('div',undefined,'flow-files');
+      if (!this.running && Object.hasOwn(controlFields, node.kind)) {
+        const edit = this.button(node.kind === 'for' ? 'Modifica ciclo FOR' : 'Modifica condizione',
+          () => this.configureBlock(node, edit), actions);
+        edit.setAttribute('aria-haspopup', 'dialog');
+      }
       const copy=this.button('Copia blocco',()=>this.copyNode(),actions);copy.title='Copia anche il contenuto di rami e cicli (Ctrl/Cmd+C)';
       for(const [text,delta] of [['Sposta su',-1],['Sposta giù',1]]) {
         const button=this.button(text,()=>this.mutate(()=>{const target=found.index+delta;[found.list[found.index],found.list[target]]=[found.list[target],found.list[found.index]];}),actions);
         button.disabled=this.running||found.index+delta<0||found.index+delta>=found.list.length;
       }
-      const remove=this.button('Elimina blocco',()=>this.mutate(()=>{found.list.splice(found.index,1);this.selected=null;}),actions);remove.disabled=this.running;
+      const remove=this.button('Elimina blocco',()=>this.removeNode(),actions);remove.disabled=this.running;
+      remove.title = 'Elimina il blocco selezionato (Canc o Backspace)';
+      remove.setAttribute('aria-keyshortcuts', 'Delete Backspace');
       this.inspector.append(actions);
+    }
+    removeNode() {
+      const found = C.locate(this.document, this.selected);
+      if (this.running || !found) return;
+      if (['then', 'else', 'body'].some(key => found.node[key]?.length) &&
+          !window.confirm(`Eliminare il blocco ${C.kinds[found.node.kind]} e i blocchi al suo interno?`)) return;
+      this.mutate(() => { found.list.splice(found.index, 1); this.selected = null; });
+      this.canvas.focus({preventScroll:true});
     }
     addNode() {
       this.insertNode(this.insertionPosition(),this.kindSelect.value);
@@ -468,39 +496,59 @@ const FlowchartEditor = (() => {
       return position;
     }
     insertNode(position,kind,copied=null,anchor=this.addButton) {
-      if (!copied && Object.hasOwn(ioFields, kind)) {
-        this.configureIO(position, kind, anchor);
+      if (!copied && (Object.hasOwn(ioFields, kind) || Object.hasOwn(controlFields, kind))) {
+        this.configureBlock(C.newNode(kind), anchor, position);
         return;
       }
       this.commitNode(position, kind, copied);
     }
-    configureIO(position, kind, anchor) {
-      const [key, caption] = ioFields[kind];
-      const dialog = el('dialog', undefined, 'flow-io-dialog');
-      const title = el('h3', 'Nuovo blocco ' + C.kinds[kind]); title.id = C.id();
+    configureBlock(node, anchor, position = null) {
+      if (this.running) return;
+      this.hideForTooltip();
+      const {kind} = node, multiline = Object.hasOwn(ioFields, kind);
+      const fields = multiline ? [[...ioFields[kind], this.ioHint(kind, node.mode), true]] : controlFields[kind];
+      const dialog = el('dialog', undefined, 'flow-block-dialog');
+      const title = el('h3', (position ? 'Nuovo blocco ' : 'Modifica ') + C.kinds[kind]); title.id = C.id();
       dialog.setAttribute('aria-labelledby', title.id);
       const form = el('form');
-      const label = el('label', caption, 'flow-field');
-      const input = el('textarea'); input.rows = 4; input.maxLength = 1000;
-      input.required = true; input.autofocus = true; input.spellcheck = false;
-      const hint = el('small', this.ioHint(kind)); hint.id = C.id();
-      input.setAttribute('aria-describedby', hint.id);
-      label.append(input, hint);
+      form.append(title);
+      const inputs = fields.map(([key, caption, example, required]) => {
+        const label = el('label', caption, 'flow-field');
+        const input = el(multiline ? 'textarea' : 'input');
+        if (multiline) input.rows = 4;
+        input.value = position && multiline ? '' : node[key] ?? '';
+        input.maxLength = 1000; input.required = !!required; input.spellcheck = false;
+        input.autocomplete = 'off'; input.autocapitalize = 'off';
+        input.setAttribute('aria-label', caption);
+        input.autofocus = !!required && (position !== null || fields.length === 1);
+        const hint = el('small', example); hint.id = C.id();
+        input.setAttribute('aria-describedby', hint.id);
+        label.append(input, hint); form.append(label);
+        input.addEventListener('input', () => input.setCustomValidity(''));
+        return [key, input];
+      });
       const actions = el('div', undefined, 'flow-files');
       this.button('Annulla', () => dialog.close(), actions);
-      const submit = el('button', 'Aggiungi blocco', 'flow-add'); submit.type = 'submit'; actions.append(submit);
-      form.append(title, label, actions); dialog.append(form); this.root.append(dialog);
-      input.addEventListener('input', () => input.setCustomValidity(''));
+      const submit = el('button', position ? 'Aggiungi blocco' : 'Salva modifiche', 'flow-add'); submit.type = 'submit'; actions.append(submit);
+      form.append(actions); dialog.append(form); this.root.append(dialog);
       form.addEventListener('submit', event => {
         event.preventDefault();
-        const content = input.value.trim();
-        if (!content) { input.setCustomValidity('Scrivi il contenuto del blocco.'); input.reportValidity(); return; }
-        dialog.close('insert');
-        this.commitNode(position, kind, null, {[key]: content});
+        for (const [, input] of inputs) {
+          if (input.required && !input.value.trim()) {
+            input.setCustomValidity('Compila questo campo.'); input.reportValidity(); return;
+          }
+        }
+        const content = Object.fromEntries(inputs.map(([key, input]) => [key, input.value.trim()]));
+        dialog.close('save');
+        if (position) this.commitNode(position, kind, null, content);
+        else if (Object.entries(content).some(([key, value]) => value !== node[key])) this.mutate(() => Object.assign(node, content));
       });
       dialog.addEventListener('close', () => {
         dialog.remove();
-        if (dialog.returnValue !== 'insert') (anchor.isConnected ? anchor : this.addButton).focus({preventScroll:true});
+        if (!position || dialog.returnValue !== 'save') {
+          const target = anchor.isConnected ? anchor : this.canvas.querySelector(`[data-node="${node.id}"]`) || this.addButton;
+          target.focus({preventScroll:true});
+        }
       });
       dialog.showModal();
     }
@@ -510,14 +558,16 @@ const FlowchartEditor = (() => {
         Object.assign(node, fields);
         this.selected = node.id;
       });
-      this.inspector.querySelector('input:not(:disabled),textarea:not(:disabled),select:not(:disabled)')?.focus({preventScroll:true});
-      this.canvas.querySelector(`[data-node="${this.selected}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});
+      const block = this.canvas.querySelector(`[data-node="${this.selected}"]`);
+      (this.inspector.querySelector('input:not(:disabled),textarea:not(:disabled),select:not(:disabled)') || block)?.focus({preventScroll:true});
+      block?.scrollIntoView({block:'nearest',inline:'nearest'});
     }
     selectBlock(id, focusNode = this.canvas) {
       this.selected = id;
       this.renderInspector(); this.renderGraph(); this.paintSource(!!id);
       const focus = focusNode === this.canvas ? focusNode : this.canvas.querySelector(`[data-node="${focusNode.dataset.node}"]`);
       focus?.focus({preventScroll:true});
+      return focus;
     }
     renderGraph() {
       this.closeKindMenu(); this.hideForTooltip();
@@ -587,10 +637,16 @@ const FlowchartEditor = (() => {
           const text=svg('text',{'text-anchor':'middle',y:node.height/2-(lines.length-1)*8+4+(node.badge?6:0)});
           lines.forEach((line,index)=>{const span=svg('tspan',{x:0,dy:index?16:0});span.textContent=line.trim();text.append(span);});group.append(text);
         }
-        if(node.shape!=='join' && C.locate(this.document,node.owner)) {
-          group.setAttribute('role','button');group.setAttribute('tabindex','0');group.setAttribute('aria-label',C.kinds[C.locate(this.document,node.owner).node.kind]+': '+node.text);
+        const block = C.locate(this.document, node.owner)?.node;
+        if(node.shape!=='join' && block) {
+          group.setAttribute('role','button');group.setAttribute('tabindex','0');group.setAttribute('aria-label',C.kinds[block.kind]+': '+node.text);
           group.setAttribute('aria-pressed', String(node.owner === this.selected));
-          const select=()=>this.selectBlock(this.selected===node.owner?null:node.owner,group);
+          const editable = !this.running && Object.hasOwn(controlFields, block.kind);
+          if (editable) group.setAttribute('aria-haspopup', 'dialog');
+          const select=()=>{
+            const anchor = this.selectBlock(editable || this.selected !== node.owner ? node.owner : null, group);
+            if (editable) this.configureBlock(block, anchor);
+          };
           group.addEventListener('click',select);group.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();select();}});
         }
         if(node.owner===this.selected)group.classList.add('flow-selected');drawing.append(group);

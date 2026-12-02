@@ -5,9 +5,10 @@ import {setupCodeEditor} from './code-editor.js';
 const $ = id => document.getElementById(id);
 const code = $('code'), input = $('input'), programName = $('program-name');
 const exerciseText = $('exercise-text');
+const runButtons = [$('run'), $('run-all')];
 let token = '', examples = [], steps = [], position = 0, timer = null, version = 0, retainedMemory = null;
 let selectedVariable = null, lastRenderedStep = null, retainedCalls = null;
-let manualSession = null, resumeAfterInput = false;
+let manualSession = null, resumeAfterInput = false, runToEnd = false;
 let configurationDone;
 const configurationReady = new Promise(resolve => { configurationDone = resolve; });
 const roleLabels = { input: 'Input', output: 'Output', inout: 'Input/Output', work: 'Lavoro' };
@@ -87,6 +88,18 @@ function updateLines() {
 }
 function setRunHint(text, visible = true) {
   $('run-hint').textContent = text; $('run-hint').hidden = !visible;
+}
+function showRunResult(data) {
+  if (data.error) {
+    $('error').textContent = data.error; $('error').hidden = false;
+    setRunHint('Traccia disponibile fino al punto di errore.');
+  } else if (manualSession) {
+    setRunHint(runToEnd ? 'Inserisci il valore richiesto nella console per continuare.' : 'Segui i passi fino alla prossima lettura.');
+  } else {
+    setRunHint(runToEnd ? 'Esecuzione completata. L’output è nella console.' : `${steps.length} passi pronti da esplorare.`);
+  }
+  render();
+  if (runToEnd && !manualSession && !data.error) $('output').scrollIntoView({block:'nearest'});
 }
 function controls() {
   const absent = !steps.length;
@@ -438,7 +451,7 @@ function cancelSession(session) {
 }
 function cancelManual() {
   if (manualSession) cancelSession(manualSession);
-  manualSession = null; resumeAfterInput = false;
+  manualSession = null; resumeAfterInput = false; runToEnd = false;
   $('manual-input-form').hidden = true; $('cancel-manual').hidden = true;
   $('manual-value').disabled = $('submit-manual').disabled = false;
 }
@@ -478,11 +491,10 @@ $('manual-input-form').addEventListener('submit', async event => {
     const data = await response.json();
     if (requestVersion !== version) {if(data.session)cancelSession(data.session);return;}
     if (!response.ok) throw new Error(data.error || 'Impossibile inviare il valore.');
-    steps = data.steps; manualSession = data.session || null; position = Math.min(priorLength, steps.length - 1);
-    setRunHint(manualSession ? 'Continua con i passi fino alla prossima lettura.' : `${steps.length} passi pronti da esplorare.`);
-    if (data.error) { $('error').textContent = data.error; $('error').hidden = false; }
-    render();
-    if (resumeAfterInput && !steps[position]?.inputRequest) {resumeAfterInput = false;startPlayback();}
+    steps = data.steps; manualSession = data.session || null;
+    position = runToEnd ? steps.length - 1 : Math.min(priorLength, steps.length - 1);
+    showRunResult(data);
+    if (!runToEnd && resumeAfterInput && !steps[position]?.inputRequest) {resumeAfterInput = false;startPlayback();}
   } catch (error) {
     if (requestVersion === version) { $('manual-input-error').textContent = error.message; $('manual-input-error').hidden = false; }
   } finally {
@@ -511,21 +523,23 @@ $('examples').addEventListener('change', () => {
   code.value = example?.code ?? ''; input.value = example?.input ?? '';
   setCppMetadata(example?.title ?? ''); invalidate(); codeEditor.focus();
 });
-$('run').addEventListener('click', async () => {
+async function runProgram(toEnd, button) {
   codeEditor.clearDiagnostics();
   cancelManual();
-  pause(); const requestVersion = version;
+  pause(); const requestVersion = ++version;
   retainedMemory = null; retainedCalls = null; selectedVariable = null; lastRenderedStep = null; steps = []; position = 0; controls();
   renderMemory({ frames: [], variables: [] }, null);
   renderCondition(null, null);
   flowEditor.clearTrace();
   $('output').textContent = ''; $('input-progress').hidden = true;
   $('step-description').replaceChildren(element('p', 'Preparazione della nuova esecuzione…'));
-  $('run').disabled = true; $('run').textContent = 'Preparazione in corso…';
+  for (const control of runButtons) control.disabled = true;
+  const label = button.textContent; button.textContent = 'Preparazione in corso…';
   setRunHint('Compilo il programma e registro i passi.');
   $('error').hidden = true;
   try {
     const generated = mode === 'flow' ? await flowEditor.getSource() : null;
+    if (requestVersion !== version) return;
     const source = generated ? generated.code : code.value;
     if (mode === 'flow') flowEditor.setRunning(true);
     const manual = $('input-mode').value === 'manual';
@@ -535,14 +549,13 @@ $('run').addEventListener('click', async () => {
     const data = await response.json();
     if (requestVersion !== version) { if(data.session)cancelSession(data.session); setRunHint('Il codice è cambiato: avvia la nuova versione.'); return; }
     if (!response.ok) throw new Error(data.error || 'Impossibile generare la traccia.');
-    steps = data.steps; position = 0; manualSession = data.session || null;
+    runToEnd = toEnd;
+    steps = data.steps; position = runToEnd ? steps.length - 1 : 0; manualSession = data.session || null;
     code.hidden = true; $('code-view').hidden = false; $('edit').hidden = false;
     codeEditor.sync();
     $('code-view').replaceChildren(...source.split('\n').map(line => element('span', line || ' ', 'code-line')));
     $('warnings-box').hidden = !data.warnings; $('warnings').textContent = data.warnings || '';
-    setRunHint(data.error ? 'Traccia disponibile fino al punto di errore.' : manualSession ? 'Segui i passi: alla lettura inserisci il valore nella console.' : `${steps.length} passi pronti da esplorare.`);
-    if (data.error) { $('error').textContent = data.error; $('error').hidden = false; }
-    render();
+    showRunResult(data);
   } catch (error) {
     if (requestVersion !== version) return;
     steps = []; position = 0; controls();
@@ -556,8 +569,13 @@ $('run').addEventListener('click', async () => {
     $('error').textContent = error.message; $('error').hidden = false;
     if (mode === 'cpp') codeEditor.showDiagnostics(error.message);
     setRunHint('Controlla il messaggio di errore.');
-  } finally { if (!steps.length) flowEditor.setRunning(false); $('run').disabled = !token; $('run').textContent = '▶ Visualizza esecuzione'; }
-});
+  } finally {
+    if (!steps.length) flowEditor.setRunning(false);
+    for (const control of runButtons) control.disabled = !token;
+    button.textContent = label;
+  }
+}
+for (const button of runButtons) button.addEventListener('click', () => runProgram(button.id === 'run-all', button));
 $('mode-cpp').addEventListener('click', () => setMode('cpp'));
 $('mode-flow').addEventListener('click', () => setMode('flow'));
 $('cpp-to-flow').addEventListener('click', async () => {
@@ -639,7 +657,7 @@ $('cpp-file').addEventListener('change', async () => {
   finally { $('cpp-file').value = ''; }
 });
 async function initialize() {
-  $('run').disabled = true;
+  for (const button of runButtons) button.disabled = true;
   try {
     const response = await requestAPI('/api/config'); if (!response.ok) throw new Error('Configurazione non disponibile.');
     const config = await response.json(); token = config.token; examples = config.examples; configurationDone();
@@ -658,7 +676,8 @@ async function initialize() {
     const speed = storage.get('speed'); $('speed').value = ['0.25','0.5','1','2','4'].includes(speed) ? speed : '1';
     if (storage.get('large') === 'true') { document.body.classList.add('large'); $('projection').setAttribute('aria-pressed', 'true'); }
     setMode(storage.get('mode') === 'flow' ? 'flow' : 'cpp', true);
-    updateLines(); $('run').disabled = false; $('cpp-to-flow').disabled = false;
+    updateLines(); for (const button of runButtons) button.disabled = false;
+    $('cpp-to-flow').disabled = false;
   } catch (error) { configurationDone(); $('error').textContent = error.message + ' ' + connectionError; $('error').hidden = false; }
 }
 $('cpp-standard').addEventListener('change', () => {

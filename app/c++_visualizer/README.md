@@ -58,7 +58,7 @@ di esecuzione. Le funzioni sono condivise fra locale e browser/WASM e non
 richiedono connessioni a CDN o servizi di completamento.
 Versione, integrità e licenza dell'editor sono in [vendor/codemirror/README.md](vendor/codemirror/README.md).
 
-Dopo **Visualizza esecuzione** o **C++ → Flowchart**, gli errori di compilazione
+Dopo **Passo per passo**, **Esegui tutto** o **C++ → Flowchart**, gli errori di compilazione
 e i controlli del visualizzatore che indicano una riga vengono mostrati anche
 nell'editor C++: indicatore nel margine, sfondo della riga, sottolineatura e
 messaggio accanto al codice. Più errori sulla stessa riga sono raggruppati;
@@ -123,9 +123,15 @@ occupano spazio soltanto quando aperte. Durante una traccia **Modifica diagramma
 prende il posto di Nuova subroutine.
 
 Sotto il diagramma, tipo di blocco, **Posizione** e **Aggiungi blocco** sono allineati.
-La barra seguente raggruppa modalità **Input** e **Visualizza esecuzione**; i valori
-preparati compaiono subito sotto quando questa modalità è selezionata. Su finestre
-strette i gruppi si dispongono su più righe senza sovrapporsi.
+I valori preparati compaiono sotto il selettore **Input**. I comandi **Passo per
+passo** ed **Esegui tutto** sono subito sotto. Su finestre strette i gruppi si
+dispongono su più righe.
+
+Aggiungi o clicca su IF, FOR, WHILE o DO-WHILE per impostare il blocco in una
+finestra. Il FOR ha campi distinti per inizializzazione, condizione e incremento.
+Chiudi la finestra e premi **Canc** (Backspace su Mac) per eliminare il blocco
+selezionato. Se contiene altri blocchi, conferma l’eliminazione. **Annulla**
+ripristina il blocco e il suo contenuto.
 
 I raccordi dei percorsi sono linee continue: non mostrano cerchietti né punte di
 freccia intermedie. I **+** restano sulla linea; i tratti consecutivi che
@@ -187,8 +193,8 @@ solo significato nella subroutine: non sono previste dichiarazioni omonime in ra
 diversi. Dichiarare array, costanti e riferimenti nel corpo della subroutine,
 prima di rami e cicli; gli scalari e i puntatori possono essere creati anche al loro interno.
 
-**Visualizza esecuzione** usa gli stessi controlli, memoria, console e fotografie
-della modalità C++. Il blocco attivo ha un bordo blu. **Mostra condizioni** colora
+Le due modalità di esecuzione usano gli stessi controlli, memoria, console e
+fotografie del C++. Il blocco attivo ha un bordo blu. **Mostra condizioni** colora
 il rombo e il percorso Vero/Falso; entrando in una subroutine si apre il suo
 diagramma e al ritorno si torna al chiamante. **Modifica diagramma** riapre i campi.
 La freccia appena percorsa è evidenziata in blu anche con Mostra condizioni spento;
@@ -330,7 +336,7 @@ rimangono salvati nel browser.
 
 1. Scrivere/incollare codice nell'editor vuoto, oppure scegliere uno degli esempi facoltativi. **Nuovo programma** svuota editor e input e permette di ripartire da zero.
 2. Scegliere **Inserimento input**. Con **Preparati prima dell’esecuzione**, inserire nel campo **Input del programma** tutti i valori richiesti da `cin`, separati da spazi o INVIO. Con **Manualmente, una variabile alla volta**, seguire i passi e inserire ogni valore nella console quando viene richiesto, premendo INVIO. Ogni istruzione di lettura mostra nella console i dati che consuma, seguiti da INVIO: due `cin` separati mostrano due risposte anche con input `4 6`. Una lettura concatenata (`cin >> a >> b`) con input preparati mostra un'unica risposta; `getline` mantiene spazi e righe.
-3. Premere **Visualizza esecuzione**.
+3. Premere **Passo per passo** per aprire il primo passo o **Esegui tutto** per mostrare subito il risultato. Con input manuale, **Esegui tutto** passa direttamente a ogni richiesta nella console e prosegue dopo la risposta.
 4. Usare **Avanti**, **Indietro**, il cursore o la riproduzione automatica.
 5. Osservare la riga evidenziata, le celle e i frame. **Indirizzi** mostra gli
    indirizzi reali; un collegamento cliccabile porta all'oggetto di un riferimento
@@ -352,7 +358,7 @@ Il menu **Svuota memoria** permette di scegliere:
   una fotografia delle variabili di `main`, globali e statiche ancora presenti
   nell'ultimo stato di `main`. Le variabili di blocchi e funzioni già conclusi non
   ricompaiono. La fotografia resta anche modificando il codice o preparando un
-  nuovo programma, e viene rimossa quando si preme **Visualizza esecuzione**.
+  nuovo programma, e viene rimossa all’avvio di una nuova esecuzione.
 - **Alla fine del programma**: raggiunto l'ultimo passo, memoria e pila si svuotano.
 
 La preferenza è ricordata nel browser. La fotografia è etichettata **Esecuzione
