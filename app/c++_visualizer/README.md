@@ -112,7 +112,8 @@ Durante l'esecuzione i menu di inserimento sono disattivati.
 Per decisioni e cicli, il menu **Posizione** permette di aggiungere istruzioni
 nei rami Vero/Falso o nel corpo. Sono disponibili riordino, eliminazione e Annulla.
 Per spostare un blocco con il mouse, trascinalo sul **+** di una freccia, anche
-all’interno di un ramo o di un ciclo. Il punto di rilascio si evidenzia.
+all’interno di un ramo o di un ciclo. Un’anteprima segue il puntatore e il punto
+di rilascio si evidenzia.
 Il tasto destro sul blocco (anche **Maiusc+F10**) apre **Modifica**, **Copia blocco**,
 **Taglia blocco**, **Sposta su**, **Sposta giù** ed **Elimina blocco**. Dopo una
 copia o un taglio scegli **Posizione** e **Incolla blocco**, oppure incolla dal

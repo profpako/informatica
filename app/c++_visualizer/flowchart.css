@@ -34,6 +34,7 @@ body.flow-mode .execution-settings{display:grid;grid-template-columns:minmax(0,1
 #flow-pane:not(.flow-running) .flow-node[role=button]{cursor:grab;user-select:none}
 #flow-pane .flow-dragging,#flow-pane .flow-dragging :is(.flow-node[role=button],.flow-edge[data-insertable=true],.flow-for-part){cursor:grabbing}
 .flow-drag-source{opacity:.55}
+.flow-drag-preview{position:fixed;top:0;left:0;z-index:10;overflow:visible;pointer-events:none;opacity:.88;filter:drop-shadow(0 3px 6px #17263c33)}
 .flow-edge.flow-drop-target .flow-edge-line{stroke:var(--blue);stroke-width:3}
 .flow-drop-target .flow-insert-disc{fill:var(--blue);stroke:var(--blue)}
 .flow-edge.flow-drop-target .flow-insert-plus{fill:white}

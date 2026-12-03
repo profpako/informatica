@@ -49,6 +49,19 @@ const FlowchartEditor = (() => {
     const bx = x - 10 * dx, by = y - 10 * dy;
     return [[bx - 5 * dy, by + 5 * dx], [bx + 5 * dy, by - 5 * dx], [x, y]];
   }
+  function dragPreview(group) {
+    const box = group.getBBox();
+    const {width, height} = group.getBoundingClientRect();
+    const scale = Math.min(1, window.innerWidth * 0.45 / width);
+    const preview = svg('svg', {class:'flow-drag-preview', width:width * scale, height:height * scale,
+      viewBox:`${box.x} ${box.y} ${box.width} ${box.height}`, 'aria-hidden':'true'});
+    const block = group.cloneNode(true);
+    for (const attribute of ['transform', 'role', 'tabindex', 'data-node', 'data-owner']) block.removeAttribute(attribute);
+    block.querySelectorAll('[tabindex]').forEach(part => part.removeAttribute('tabindex'));
+    preview.append(block);
+    document.body.append(preview);
+    return preview;
+  }
   function blockIcon(kind) {
     const shape = C.shapeFor(kind);
     const drawing = svg('svg', {viewBox:'-32 -2 64 36',width:44,height:26,'aria-hidden':'true',class:'flow-icon '+shape});
@@ -173,7 +186,7 @@ const FlowchartEditor = (() => {
       this.root.append(palette);
       this.root.addEventListener('keydown',event=>{
         if(event.target.isContentEditable || event.target.closest('dialog,input,textarea,select,[role="menu"]'))return;
-        if (event.key === 'Escape' && this.blockDrag?.active) {
+        if (event.key === 'Escape' && this.blockDrag?.preview) {
           event.preventDefault(); this.endBlockDrag(); return;
         }
         if (event.key === 'Escape' && this.clipboard?.cut && !this.kindMenu.matches(':popover-open')) {
@@ -604,13 +617,20 @@ const FlowchartEditor = (() => {
     updateBlockDrag(event) {
       const drag = this.blockDrag;
       if (drag?.pointerId !== event.pointerId) return;
-      if (!drag.active) {
+      if (!drag.preview) {
         if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
-        drag.active = this.ignoreDragClick = true;
+        this.ignoreDragClick = true;
         this.closeKindMenu(); this.hideForTooltip();
         this.canvas.classList.add('flow-dragging');
+        drag.preview = dragPreview(drag.group);
         drag.group.classList.add('flow-drag-source');
       }
+      const {clientX, clientY} = event;
+      const {width, height} = drag.preview;
+      const w = width.baseVal.value, h = height.baseVal.value, gap = 12;
+      const x = clientX + gap + w <= window.innerWidth ? clientX + gap : Math.max(0, clientX - w - gap);
+      const y = clientY + gap + h <= window.innerHeight ? clientY + gap : Math.max(0, clientY - h - gap);
+      drag.preview.style.transform = `translate(${x}px, ${y}px)`;
       const edge = this.dropEdge(event, drag.source);
       if (edge === drag.edge) return;
       drag.edge?.classList.remove('flow-drop-target');
@@ -631,7 +651,7 @@ const FlowchartEditor = (() => {
     dropBlock(event) {
       const drag = this.blockDrag;
       if (drag?.pointerId !== event.pointerId) return;
-      const edge = drag.active && this.dropEdge(event, drag.source);
+      const edge = drag.preview && this.dropEdge(event, drag.source);
       this.endBlockDrag();
       if (!edge) return;
       const {parent, branch, index} = edge.dataset;
@@ -643,6 +663,7 @@ const FlowchartEditor = (() => {
       this.blockDrag = null;
       this.canvas.classList.remove('flow-dragging');
       drag.group.classList.remove('flow-drag-source');
+      drag.preview?.remove();
       drag.edge?.classList.remove('flow-drop-target');
       if (drag.group.hasPointerCapture(drag.pointerId)) drag.group.releasePointerCapture(drag.pointerId);
     }
