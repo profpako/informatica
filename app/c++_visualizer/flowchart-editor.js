@@ -183,16 +183,16 @@ const FlowchartEditor = (() => {
       this.pasteButton = this.button('Incolla blocco', () => this.pasteNode(), blockActions);
       this.pasteButton.title = 'Incolla il blocco nella posizione scelta (Ctrl/Cmd+V)';
       this.pasteButton.setAttribute('aria-keyshortcuts', 'Control+V Meta+V');
+      this.cancelClipboardButton = this.button('Annulla copia', () => this.cancelClipboard(), palette, 'flow-cancel-clipboard');
       this.root.append(palette);
       this.root.addEventListener('keydown',event=>{
         if(event.target.isContentEditable || event.target.closest('dialog,input,textarea,select,[role="menu"]'))return;
         if (event.key === 'Escape' && this.blockDrag?.preview) {
           event.preventDefault(); this.endBlockDrag(); return;
         }
-        if (event.key === 'Escape' && this.clipboard?.cut && !this.kindMenu.matches(':popover-open')) {
+        if (event.key === 'Escape' && this.clipboard && !this.kindMenu.matches(':popover-open')) {
           event.preventDefault();
-          this.clipboard = null; this.pasteButton.disabled = true;
-          this.renderGraph(); this.canvas.focus({preventScroll:true}); this.message('Taglio annullato.');
+          this.cancelClipboard();
           return;
         }
         if(event.key==='Escape'&&this.selected&&!this.kindMenu.matches(':popover-open')) {
@@ -261,14 +261,14 @@ const FlowchartEditor = (() => {
       this.closeKindMenu();
       this.kindMenu.setAttribute('aria-label', 'Scegli il tipo di blocco');
       this.kindMenu.replaceChildren(el('p',caption,'flow-kind-caption'));
-      for(const [kind,label] of Object.entries(menuLabels)) {
-        const button=this.button('',()=>{this.closeKindMenu();select(kind);if(anchor===this.kindSelect)anchor.focus();},this.kindMenu,'flow-kind-option');
-        button.setAttribute('role','menuitem');button.append(blockIcon(kind),el('span',label));
-      }
       if(pastePosition&&this.clipboard) {
         const {kind} = this.clipboard.node;
         const paste=this.button('',()=>{this.closeKindMenu();this.pasteNode(pastePosition);},this.kindMenu,'flow-kind-option');
         paste.setAttribute('role','menuitem');paste.append(blockIcon(kind),el('span','Incolla blocco · '+menuLabels[kind]));
+      }
+      for(const [kind,label] of Object.entries(menuLabels)) {
+        const button=this.button('',()=>{this.closeKindMenu();select(kind);if(anchor===this.kindSelect)anchor.focus();},this.kindMenu,'flow-kind-option');
+        button.setAttribute('role','menuitem');button.append(blockIcon(kind),el('span',label));
       }
       this.showBlockMenu(anchor, point);
     }
@@ -331,7 +331,7 @@ const FlowchartEditor = (() => {
       try { action(); C.validate(this.document); }
       catch (error) { this.document = JSON.parse(previous); this.render(); this.message(error.message, true); return; }
       const replaced = this.document !== current;
-      if (replaced && this.clipboard?.cut) this.clipboard = null;
+      if (replaced) this.detachClipboardSource();
       this.history.push({previous, replaced});
       if (this.history.length > 30) this.history.shift();
       this.options.onChange(JSON.stringify(this.document)); this.render();
@@ -343,7 +343,7 @@ const FlowchartEditor = (() => {
       const {title, exercise} = this.document;
       const {previous, replaced} = this.history.pop();
       this.document = JSON.parse(previous); this.selected = null;
-      if (replaced && this.clipboard?.cut) this.clipboard = null;
+      if (replaced) this.detachClipboardSource();
       if (!replaced) Object.assign(this.document, {title, exercise});
       if (!this.document.functions.some(fn => fn.id === this.fnId)) this.fnId = 'main';
       this.options.onChange(JSON.stringify(this.document)); this.render();
@@ -395,7 +395,7 @@ const FlowchartEditor = (() => {
       for (const control of [this.newButton,this.exampleButton,this.openButton,this.addFunction,this.kindSelect,this.insertion,this.addButton]) control.disabled = this.running;
       this.undoButton.disabled = this.running || !this.history.length;
       if (this.clipboard?.cut && !C.locate(this.document, this.clipboard.node.id)) this.clipboard = null;
-      this.pasteButton.disabled = this.running || !this.clipboard;
+      this.syncClipboardControls();
       this.renderFunction(fn); this.renderInspector(); this.renderGraph(); this.preview();
     }
     preview() {
@@ -584,13 +584,38 @@ const FlowchartEditor = (() => {
     setClipboard(cut) {
       const found = C.locate(this.document, this.selected);
       if (!found || cut && this.running) return;
-      const wasCut = this.clipboard?.cut;
-      this.clipboard = { cut, node: cut ? found.node : structuredClone(found.node) };
-      this.pasteButton.disabled = this.running;
-      if (cut || wasCut) { this.renderGraph(); this.canvas.focus({preventScroll:true}); }
+      this.clipboard = {cut, node: cut ? found.node : structuredClone(found.node), sourceId: found.node.id};
+      this.syncClipboardControls(); this.renderGraph(); this.canvas.focus({preventScroll:true});
       this.message(cut
-        ? 'Blocco da spostare. Incollalo nella posizione scelta o dal menu di una freccia. Esc annulla il taglio.'
-        : 'Blocco copiato, compresi eventuali rami e corpo. Scegli una posizione oppure una freccia per incollarlo.');
+        ? 'Taglio in attesa. Incolla dalla posizione scelta o dal menu di una freccia. Esc annulla.'
+        : 'Copia pronta. Incolla dalla posizione scelta o dal menu di una freccia. Esc annulla.');
+    }
+    syncClipboardControls() {
+      this.pasteButton.disabled = this.running || !this.clipboard;
+      this.cancelClipboardButton.hidden = !this.clipboard;
+      this.cancelClipboardButton.textContent = this.clipboard?.cut ? 'Annulla taglio' : 'Annulla copia';
+    }
+    cancelClipboard() {
+      if (!this.clipboard) return;
+      const {cut} = this.clipboard;
+      this.clipboard = null;
+      this.syncClipboardControls(); this.renderGraph(); this.canvas.focus({preventScroll:true});
+      this.message(cut ? 'Taglio annullato.' : 'Copia annullata.');
+    }
+    detachClipboardSource() {
+      if (this.clipboard?.cut) this.clipboard = null;
+      else if (this.clipboard) this.clipboard.sourceId = null;
+    }
+    clipboardMarks() {
+      const marks = new Set();
+      if (!this.clipboard?.sourceId) return marks;
+      const source = C.locate(this.document, this.clipboard.sourceId)?.node;
+      const collect = node => {
+        marks.add(node.id);
+        for (const key of ['then','else','body']) if (Array.isArray(node[key])) node[key].forEach(collect);
+      };
+      if (source) collect(this.clipboard.cut ? source : this.clipboard.node);
+      return marks;
     }
     pasteNode(position=this.insertionPosition()) {
       if (!this.clipboard || this.running) return;
@@ -761,11 +786,15 @@ const FlowchartEditor = (() => {
       try { graph=C.layout(this.document,this.fnId); } catch(error) { this.canvas.append(el('p',error.message)); return; }
       this.graph=graph;
       const visible=C.drawingGraph(graph);
+      const marks = this.clipboardMarks(), cut = this.clipboard?.cut;
+      const nodeOwners = new Map(graph.nodes.map(node => [node.id, node.owner]));
       const scale=document.body.classList.contains('large')?1.2:1;
       const drawing=svg('svg',{viewBox:`0 0 ${graph.width} ${graph.height}`,width:graph.width*scale,height:graph.height*scale,role:'group','aria-label':'Flowchart di '+this.document.functions.find(f=>f.id===this.fnId).name});
       const arrows = svg('g', {class:'flow-arrow-layer','aria-hidden':'true','pointer-events':'none'});
       for(const edge of visible.edges) {
         const group=svg('g',{'class':'flow-edge','data-from':edge.from,'data-to':edge.to});
+        const marked = marks.has(nodeOwners.get(edge.from)) && marks.has(nodeOwners.get(edge.to));
+        if (marked) group.classList.add(cut ? 'flow-edge-cut' : 'flow-edge-copied');
         group.dataset.routeEdges=edge.indices.join(' ');
         if(edge.owner)group.dataset.owner=edge.owner;if(edge.outcome)group.dataset.outcome=edge.outcome;
         const d=edge.points.map(([x,y],i)=>(i?'L':'M')+x+' '+y).join(' ');
@@ -777,10 +806,10 @@ const FlowchartEditor = (() => {
           if (points) {
             const head = svg('polygon', {class:'flow-arrowhead', points:points.map(point=>point.join(',')).join(' ')});
             head.dataset.edges = segment.indices.join(' ');
-            head.id = 'flow-head-' + arrows.childElementCount;
-            const definition = svg('defs'); definition.append(head); group.append(definition);
-            // Reference the styled edge geometry in a non-interactive layer above the blocks.
-            arrows.append(svg('use', {href:'#' + head.id}));
+            if (edge.owner) head.dataset.owner = edge.owner;
+            if (edge.outcome) head.dataset.outcome = edge.outcome;
+            if (marked) head.classList.add(cut ? 'flow-cut' : 'flow-copied');
+            arrows.append(head);
           }
         }
         if(edge.heads.length)group.dataset.arrow=edge.arrow;
@@ -806,6 +835,8 @@ const FlowchartEditor = (() => {
       for(const node of visible.nodes) {
         const group=svg('g',{transform:`translate(${node.x} ${node.y})`,'class':'flow-node '+node.shape,'data-node':node.id,'data-owner':node.owner});
         const block = C.locate(this.document, node.owner)?.node;
+        const marked = marks.has(node.owner);
+        if (marked) group.classList.add(cut ? 'flow-cut' : 'flow-copied');
         if(node.shape!=='for'&&node.shape!=='join'){const title=svg('title');title.textContent=node.text;group.append(title);}
         group.append(contour(node.shape,node.width,node.height));
         if (node.badge) {
@@ -845,9 +876,8 @@ const FlowchartEditor = (() => {
           });group.append(text);
         }
         if(node.shape!=='join' && block) {
-          const cut = this.clipboard?.cut && this.clipboard.node.id === block.id;
-          group.setAttribute('role','button');group.setAttribute('tabindex','0');group.setAttribute('aria-label',C.kinds[block.kind]+': '+node.text+(cut?' · da spostare':''));
-          group.classList.toggle('flow-cut', !!cut);
+          const label = marked ? (cut ? ' · da spostare' : ' · copiato') : '';
+          group.setAttribute('role','button');group.setAttribute('tabindex','0');group.setAttribute('aria-label',C.kinds[block.kind]+': '+node.text+label);
           group.setAttribute('aria-pressed', String(node.owner === this.selected));
           group.setAttribute('aria-keyshortcuts', 'Shift+F10');
           const editable = !this.running && Object.hasOwn(controlFields, block.kind);
@@ -938,7 +968,7 @@ const FlowchartEditor = (() => {
       const conditionPoint=condition&&this.generated?.lineMap[condition.line];
       if(conditionPoint?.fn===this.fnId&&condition.action==='test') {
         this.canvas.querySelector(`[data-node="${conditionPoint.node}"]`)?.classList.add(condition.result?'flow-true':'flow-false');
-        this.canvas.querySelectorAll('.flow-edge').forEach(edge=>{if(edge.dataset.owner===conditionPoint.node&&edge.dataset.outcome===String(condition.result))edge.classList.add('flow-chosen',condition.result?'flow-true':'flow-false');});
+        this.canvas.querySelectorAll('.flow-edge,.flow-arrowhead').forEach(edge=>{if(edge.dataset.owner===conditionPoint.node&&edge.dataset.outcome===String(condition.result))edge.classList.add('flow-chosen',condition.result?'flow-true':'flow-false');});
       }
     }
   };

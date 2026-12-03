@@ -10,9 +10,9 @@
 
 .flow-insert-handle{fill:transparent;stroke:none;pointer-events:all;outline:none}.flow-insert-disc{fill:#fff;stroke:#879db9;stroke-width:1.2;pointer-events:none}.flow-edge .flow-insert-plus{fill:#466b9f;stroke:none;font:15px system-ui,sans-serif;pointer-events:none}.flow-edge[data-insertable=true]:hover .flow-insert-disc,.flow-edge[data-insertable=true]:focus-within .flow-insert-disc{fill:#eaf1fd;stroke:var(--blue);stroke-width:2;outline:none}
 
-.flow-arrowhead{fill:#60738c;stroke:none;pointer-events:none}.flow-edge.flow-true .flow-arrowhead{fill:#146b58}.flow-edge.flow-false .flow-arrowhead{fill:#a32f3e}.flow-edge[data-insertable=true]:hover .flow-arrowhead,.flow-edge[data-insertable=true]:focus-within .flow-arrowhead{fill:var(--blue)}.flow-node text .flow-for-part{pointer-events:all;cursor:help}.flow-for-part:hover,.flow-for-part:focus-visible{fill:#19498f;text-decoration:underline;outline:none}.flow-for-tooltip{inset:auto;margin:0;padding:7px 11px;border:1px solid #9fb1ca;border-radius:4px;background:#17263c;color:white;font:13px system-ui,sans-serif;pointer-events:none;max-width:240px}
+.flow-arrowhead{fill:#60738c;stroke:none;pointer-events:none}.flow-node text .flow-for-part{pointer-events:all;cursor:help}.flow-for-part:hover,.flow-for-part:focus-visible{fill:#19498f;text-decoration:underline;outline:none}.flow-for-tooltip{inset:auto;margin:0;padding:7px 11px;border:1px solid #9fb1ca;border-radius:4px;background:#17263c;color:white;font:13px system-ui,sans-serif;pointer-events:none;max-width:240px}
 
-.flow-edge .flow-edge-line.flow-traversed{stroke:#245bb2;stroke-width:4}.flow-edge .flow-arrowhead.flow-traversed{fill:#245bb2}.flow-edge:has(>.flow-edge-line:first-child.flow-traversed) text{fill:#19498f;font-weight:bold}
+.flow-edge .flow-edge-line.flow-traversed{stroke:#245bb2;stroke-width:4}.flow-edge:has(>.flow-edge-line:first-child.flow-traversed) text{fill:#19498f;font-weight:bold}
 
 #flow-code-pane{border-top:1px solid var(--line);padding:16px 18px;background:#f8fafd}.flow-preview{margin:0;min-width:0}.flow-preview h3{font-size:14px;color:var(--ink);margin:0 0 10px}.flow-preview pre{max-height:420px;font-size:12px;margin:0 0 10px;padding:10px;background:white;white-space:pre;line-height:1.65}.flow-preview button{font-size:12px;padding:7px 9px}body.flow-mode .flow-canvas{max-height:760px}.large .flow-preview pre{font-size:16px}.large .flow-preview h3,.large .flow-preview button{font-size:15px}
 .generated-line{display:block;min-width:100%;width:max-content;padding:0 8px 0 0}.generated-line::before{content:attr(data-line);display:inline-block;width:3ch;margin-right:12px;text-align:right;color:#718096;user-select:none}.generated-line.generated-selected{background:#dce9fc;color:#143b72;box-shadow:inset 3px 0 var(--blue)}.generated-line.generated-selected::before{color:var(--blue);font-weight:bold}
@@ -30,6 +30,15 @@ body.flow-mode .execution-settings{display:grid;grid-template-columns:minmax(0,1
 .flow-node .flow-join-line{fill:none;stroke:#60738c;stroke-width:1.5;pointer-events:none}.flow-node.flow-active .flow-join-line{stroke:var(--blue);stroke-width:4}
 .flow-node.flow-traversed .flow-join-line{stroke:#245bb2;stroke-width:4}
 .flow-node.flow-cut>rect,.flow-node.flow-cut>polygon{stroke:#82500f;stroke-dasharray:4 3}
+.flow-node.flow-copied>rect,.flow-node.flow-copied>polygon{stroke:#14706b;stroke-width:2.5;stroke-dasharray:none}
+.flow-canvas .flow-cut{opacity:.65}
+.flow-edge-copied .flow-edge-line,.flow-node.flow-copied .flow-join-line{stroke:#14706b}
+.flow-arrowhead.flow-copied{fill:#14706b}
+.flow-edge-cut .flow-edge-line,.flow-node.flow-cut .flow-join-line{stroke:#82500f;stroke-dasharray:4 3}
+.flow-edge-cut .flow-edge-line{opacity:.55}
+.flow-arrowhead.flow-cut{fill:#82500f}
+.flow-arrowhead.flow-true{fill:#146b58}.flow-arrowhead.flow-false{fill:#a32f3e}.flow-arrowhead.flow-traversed{fill:#245bb2}
+.flow-cancel-clipboard{grid-column:1/-1;justify-self:end}
 .flow-node text.flow-do-label{font-weight:700}
 #flow-pane:not(.flow-running) .flow-node[role=button]{cursor:grab;user-select:none}
 #flow-pane .flow-dragging,#flow-pane .flow-dragging :is(.flow-node[role=button],.flow-edge[data-insertable=true],.flow-for-part){cursor:grabbing}

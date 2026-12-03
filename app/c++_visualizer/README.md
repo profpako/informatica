@@ -116,13 +116,15 @@ all’interno di un ramo o di un ciclo. Un’anteprima segue il puntatore e il p
 di rilascio si evidenzia.
 Il tasto destro sul blocco (anche **Maiusc+F10**) apre **Modifica**, **Copia blocco**,
 **Taglia blocco**, **Sposta su**, **Sposta giù** ed **Elimina blocco**. Dopo una
-copia o un taglio scegli **Posizione** e **Incolla blocco**, oppure incolla dal
-menu di una freccia.
+copia o un taglio scegli **Posizione** e **Incolla blocco**. Nel menu di una
+freccia, **Incolla blocco** è la prima voce disponibile.
 Sul diagramma puoi usare **Ctrl/Cmd+C**, **Ctrl/Cmd+X** e **Ctrl/Cmd+V**.
 Nei campi di testo valgono le normali scorciatoie del testo. Puoi copiare o
 spostare anche fra rami, corpi dei cicli e subroutine. I blocchi contenuti
-seguono il blocco selezionato. Il taglio lo lascia evidenziato fino all’incollamento.
-Premi **Esc** per annullare il taglio o **Annulla** per ripristinare lo spostamento.
+seguono il blocco selezionato. L’intero gruppo copiato ha un bordo verde. Quello
+tagliato appare attenuato e si sposta al momento dell’incollamento. Premi **Esc**
+oppure **Annulla copia** o **Annulla taglio** per svuotare gli appunti del diagramma.
+Se hai già incollato, **Annulla** ripristina lo stato del diagramma.
 
 La testata riunisce modalità, nome e gestione dei file. **Altro** contiene
 **Nuovo diagramma**, **Esempio area** ed **Esporta PNG**. La barra **Subroutine**
