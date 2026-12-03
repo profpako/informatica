@@ -156,6 +156,7 @@ La sintassi dei campi segue le convenzioni concordate, simili ad AlgoBuild:
   console, una variabile alla volta, scegliendo Inserimento input.
   **Tipo lettura → Riga completa** usa getline e crea una string se nuova.
 - **Output**: un'espressione per riga, per esempio `"Area: "` e poi `area`.
+  Puoi anche scrivere testo e valore sulla stessa riga, come `"Area: ", area`.
   Le espressioni sono mostrate in sequenza: **OUT** continua sulla stessa riga,
   **OUTLN** aggiunge un solo a capo alla fine del blocco. Gli spazi desiderati
   vanno inseriti nelle stringhe. Non servono cin, cout o gli operatori di stream.

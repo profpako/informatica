@@ -348,7 +348,11 @@ const FlowchartCore = (() => {
           }
           if(node.grouping==='chain'&&node.mode!=='line')out('cin >> '+plan.rows.map(row=>row.target).join(' >> ')+';');
         } else if (node.kind === 'output') {
-          const outputs = rows(node.expression, 'Espressioni da mostrare', node.id);
+          const field = 'Espressioni da mostrare';
+          const outputs = rows(node.expression, field, node.id).flatMap(row => {
+            const pair = row.match(/^("(?:\\.|[^"\\])*")\s*,\s*(.*)$/);
+            return pair ? [pair[1], expression(pair[2], field, node.id)] : [row];
+          });
           out('cout' + outputs.map(row => ` << ${outputValue(row)}`).join('') + (node.ending === 'OUT' ? '' : ' << endl') + ';');
         } else if (node.kind === 'assign') for (const row of plan.rows) out(assigned(row) + ';');
         else if (node.kind === 'call') {

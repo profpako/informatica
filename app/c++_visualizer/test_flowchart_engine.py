@@ -42,7 +42,8 @@ class FlowchartEngineTests(unittest.TestCase):
         generated = self.fixture['outputPrecedence']
         result = run_program(generated['code'], flow=generated['flow'])
         self.assertEqual(result['error'], '')
-        self.assertEqual(result['steps'][-1]['output'], 'Risultato 4 8 4 6\n1 8 0 1 9\n5 6 1\n')
+        self.assertEqual(result['steps'][-1]['console'],
+                         'Risultato 4 8 4 6\n1 8 0 1 9\n5 6 1\nI tre lati formano un triangolo di perimetro: 12')
 
     def test_decisions_loops_and_control_mapping(self):
         generated = self.fixture['loops']

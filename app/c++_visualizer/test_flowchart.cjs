@@ -56,6 +56,8 @@ for(const [expression,expected] of [
   ['n == 4','(n == 4)'],['n < 5','(n < 5)'],['n << 1','(n << 1)'],['n >> 1','(n >> 1)'],
   ['n & 3','(n & 3)'],['n | 1','(n | 1)'],['n ^ 1','(n ^ 1)'],['n && 1','(n && 1)'],
   ['n > 0 ? 9 : 0','(n > 0 ? 9 : 0)'],['n = 5','(n = 5)'],['n, n + 1','(n, n + 1)'],
+  ['"Risultato, n: ", n','"Risultato, n: " << n'],['"Esito: ", calcola(n, 2)','"Esito: " << calcola(n, 2)'],
+  ['("Risultato: ", n)','("Risultato: ", n)'],
   ['n and 1','(n and 1)'],['n /* ( */ == 5','(n /* ( */ == 5)']
 ]) {
   const output=C.blank();output.functions[0].body=[make('output',{expression})];
@@ -68,7 +70,8 @@ outputPrecedence.functions[0].body=[make('declare',{name:'n',init:'4'}),make('de
   make('declare',{name:'p',mode:'pointer',init:'&n'}),
   make('output',{expression:'"Risultato"\n" "\nn\n" "\nv[1]\n" "\n*p\n" "\nn + 2'}),
   make('output',{expression:'n == 4\n" "\nn << 1\n" "\nn & 3\n" "\nn and 1\n" "\nn > 0 ? 9 : 0'}),
-  make('output',{expression:'n = 5\n" "\n(n, n + 1)\n" "\nn /* ( */ == 5'})];
+  make('output',{expression:'n = 5\n" "\n(n, n + 1)\n" "\nn /* ( */ == 5'}),
+  make('output',{expression:'"I tre lati formano un triangolo di perimetro: ", n + 7',ending:'OUT'})];
 const pointerDoc = C.blank();
 pointerDoc.functions.push({id:'inc',name:'incrementa',returnType:'void',params:[{name:'p',type:'int',mode:'pointer'}],body:[make('assign',{expression:'*p += 1'})]});
 pointerDoc.functions[0].body=[make('declare',{name:'x',init:'4'}),make('declare',{name:'p',mode:'pointer',init:'&x'}),make('call',{callee:'inc',args:'p'}),make('output',{expression:'x'})];

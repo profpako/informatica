@@ -407,7 +407,7 @@ const FlowchartEditor = (() => {
       this.functionForm.append(controls);
     }
     ioHint(kind, mode) {
-      if (kind === 'output') return 'Una per riga, per esempio "Area: " e, nella riga successiva, area.';
+      if (kind === 'output') return 'Un’espressione per riga. Puoi anche scrivere testo e valore insieme: "Area: ", area.';
       if (this.document.scope === 'cpp') return 'Una variabile o una cella per riga, già dichiarata nel suo ambito C++.';
       if (mode === 'line') return 'Una variabile string per riga. Una nuova variabile senza tipo nasce string.';
       return 'Una per riga, per esempio base, int altezza o v[i]. Se ometti il tipo, il diagramma lo deduce dall’uso.';
