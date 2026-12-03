@@ -223,7 +223,8 @@ const FlowchartEditor = (() => {
     }
     openKindMenu(anchor, select, point = null, caption = 'Nuovo blocco', pastePosition = null) {
       if(this.running)return;
-      this.closeKindMenu(); this.menuAnchor=anchor;
+      this.closeKindMenu();
+      this.kindMenu.setAttribute('aria-label', 'Scegli il tipo di blocco');
       this.kindMenu.replaceChildren(el('p',caption,'flow-kind-caption'));
       for(const [kind,label] of Object.entries(menuLabels)) {
         const button=this.button('',()=>{this.closeKindMenu();select(kind);if(anchor===this.kindSelect)anchor.focus();},this.kindMenu,'flow-kind-option');
@@ -234,6 +235,25 @@ const FlowchartEditor = (() => {
         const paste=this.button('',()=>{this.closeKindMenu();this.pasteNode(pastePosition);},this.kindMenu,'flow-kind-option');
         paste.setAttribute('role','menuitem');paste.append(blockIcon(kind),el('span','Incolla blocco · '+menuLabels[kind]));
       }
+      this.showBlockMenu(anchor, point);
+    }
+    openBlockActions(id, group, point) {
+      const anchor = this.selectBlock(id, group);
+      this.kindMenu.replaceChildren();
+      this.kindMenu.setAttribute('aria-label', 'Azioni del blocco');
+      const actions = this.running ? [['Copia blocco', false]] : [['Copia blocco', false], ['Taglia blocco', true]];
+      for (const [label, cut] of actions) {
+        const button = this.button(label, () => {
+          this.closeKindMenu();
+          anchor.focus({preventScroll:true});
+          this.setClipboard(cut);
+        }, this.kindMenu, 'flow-kind-option');
+        button.setAttribute('role', 'menuitem');
+      }
+      this.showBlockMenu(anchor, point);
+    }
+    showBlockMenu(anchor, point) {
+      this.menuAnchor = anchor;
       anchor.setAttribute('aria-expanded','true');anchor.setAttribute('aria-controls',this.kindMenu.id);
       this.kindMenu.showPopover();
       const box=anchor.getBoundingClientRect(), menu=this.kindMenu.getBoundingClientRect();
@@ -561,7 +581,14 @@ const FlowchartEditor = (() => {
       this.button('Annulla', () => dialog.close(), actions);
       if (!position) this.button('Taglia blocco', () => { dialog.close(); this.setClipboard(true); }, actions);
       const submit = el('button', position ? 'Aggiungi blocco' : 'Salva modifiche', 'flow-add'); submit.type = 'submit'; actions.append(submit);
+      submit.title = 'Conferma con ⌘+Invio o Alt+Invio';
+      submit.setAttribute('aria-keyshortcuts', 'Meta+Enter Alt+Enter');
       form.append(actions); dialog.append(form); this.root.append(dialog);
+      form.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || !(event.metaKey || event.altKey) || event.ctrlKey || event.shiftKey || event.isComposing) return;
+        event.preventDefault();
+        if (!event.repeat) form.requestSubmit(submit);
+      });
       form.addEventListener('submit', event => {
         event.preventDefault();
         for (const [, input] of inputs) {
@@ -593,7 +620,7 @@ const FlowchartEditor = (() => {
     }
     focusSelectedBlock() {
       const block = this.canvas.querySelector(`[data-node="${this.selected}"]`);
-      (this.inspector.querySelector('input:not(:disabled),textarea:not(:disabled),select:not(:disabled)') || block)?.focus({preventScroll:true});
+      (block || this.canvas).focus({preventScroll:true});
       block?.scrollIntoView({block:'nearest',inline:'nearest'});
     }
     selectBlock(id, focusNode = this.canvas) {
@@ -681,13 +708,29 @@ const FlowchartEditor = (() => {
           group.setAttribute('role','button');group.setAttribute('tabindex','0');group.setAttribute('aria-label',C.kinds[block.kind]+': '+node.text+(cut?' · da spostare':''));
           group.classList.toggle('flow-cut', !!cut);
           group.setAttribute('aria-pressed', String(node.owner === this.selected));
+          group.setAttribute('aria-keyshortcuts', 'Shift+F10');
           const editable = !this.running && Object.hasOwn(controlFields, block.kind);
           if (editable) group.setAttribute('aria-haspopup', 'dialog');
           const select=()=>{
-            const anchor = this.selectBlock(editable || this.selected !== node.owner ? node.owner : null, group);
+            const anchor = this.selectBlock(node.owner, group);
             if (editable) this.configureBlock(block, anchor);
           };
-          group.addEventListener('click',select);group.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();select();}});
+          group.addEventListener('click',select);
+          group.addEventListener('contextmenu', event => {
+            event.preventDefault();
+            const point = {x:event.clientX, y:event.clientY};
+            const show = () => { if (group.isConnected) this.openBlockActions(node.owner, group, point); };
+            // Some browsers fire contextmenu on press, before popover light dismissal finishes.
+            if (event.buttons) window.addEventListener('pointerup', () => requestAnimationFrame(show), {once:true});
+            else requestAnimationFrame(show);
+          });
+          group.addEventListener('keydown', event => {
+            if (event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey) {
+              event.preventDefault(); this.openBlockActions(node.owner, group);
+            } else if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault(); select();
+            }
+          });
         }
         if(node.owner===this.selected)group.classList.add('flow-selected');drawing.append(group);
       }

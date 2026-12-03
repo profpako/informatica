@@ -105,11 +105,15 @@ inseriscono nel corpo; l'uscita Falso del ciclo inserisce dopo il ciclo.
 Per usare la tastiera, raggiungere un **+** con Tab e premere Invio o Spazio;
 nel menu usare frecce su/giù, Home/End e Invio. Escape chiude senza inserire.
 Le frecce di salto di Restituisci, Esci dal ciclo e Continua il ciclo non sono
-punti di inserimento. Durante l'esecuzione i menu di inserimento sono disattivati.
+punti di inserimento. **Esci dal ciclo** (`break`) va alla prima istruzione dopo
+il ciclo più interno. **Continua il ciclo** (`continue`) salta il resto del corpo
+e torna al controllo dello stesso ciclo, passando prima per l’incremento in un FOR.
+Durante l'esecuzione i menu di inserimento sono disattivati.
 Per decisioni e cicli, il menu **Posizione** permette di aggiungere istruzioni
 nei rami Vero/Falso o nel corpo. Sono disponibili riordino, eliminazione e Annulla.
-Seleziona un blocco e premi **Copia blocco** o **Taglia blocco**, poi scegli
-**Posizione** e **Incolla blocco**, oppure incolla dal menu di una freccia.
+Usa **Copia blocco** o **Taglia blocco** sotto il diagramma o nel menu del tasto
+destro sul blocco (anche **Maiusc+F10**). Poi scegli **Posizione** e **Incolla
+blocco**, oppure incolla dal menu di una freccia.
 Sul diagramma puoi usare **Ctrl/Cmd+C**, **Ctrl/Cmd+X** e **Ctrl/Cmd+V**.
 Nei campi di testo valgono le normali scorciatoie del testo. Puoi copiare o
 spostare anche fra rami, corpi dei cicli e subroutine. I blocchi contenuti
@@ -129,6 +133,8 @@ dispongono su più righe.
 
 Aggiungi o clicca su IF, FOR, WHILE o DO-WHILE per impostare il blocco in una
 finestra. Il FOR ha campi distinti per inizializzazione, condizione e incremento.
+Nelle finestre conferma con **⌘+Invio** su Mac o **Alt+Invio** su Windows.
+Nei campi a più righe, **Invio** da solo va a capo.
 Chiudi la finestra e premi **Canc** (Backspace su Mac) per eliminare il blocco
 selezionato. Se contiene altri blocchi, conferma l’eliminazione. **Annulla**
 ripristina il blocco e il suo contenuto.
