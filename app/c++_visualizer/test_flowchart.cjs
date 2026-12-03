@@ -332,7 +332,8 @@ for(const populated of [false,true]) {
   assert.equal(repeat.to,populated?d.body[0].id:d.id);assert.equal(repeat.indices.length,2);
   assert.equal(repeat.segments.length,2);
   assert.deepEqual(repeat.segments[0].points.at(-1),repeat.segments[1].points[0]);
-  assert.equal(repeat.segments[0].endArrow,false);
+  assert.equal(repeat.segments[0].endArrow,true);
+  assert.deepEqual(repeat.segments[0].points.at(-1),[entry.x,entry.y]);
   assert.equal(repeat.segments[1].endArrow,populated);
   assert.equal(drawn.nodes.find(node=>node.id===entry.id).text,'DO');
   const firstInBody = graph.edges.find(edge => edge.from === entry.id);

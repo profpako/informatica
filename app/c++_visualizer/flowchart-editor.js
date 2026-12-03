@@ -729,9 +729,11 @@ const FlowchartEditor = (() => {
       this.button('Annulla', () => dialog.close(), actions);
       if (!position) this.button('Taglia blocco', () => { dialog.close(); this.setClipboard(true); }, actions);
       const submit = el('button', position ? 'Aggiungi blocco' : 'Salva modifiche', 'flow-add'); submit.type = 'submit'; actions.append(submit);
-      submit.title = 'Conferma con ⌘+Invio o Alt+Invio';
+      const shortcut = el('p', undefined, 'flow-shortcut-hint'); shortcut.id = C.id();
+      shortcut.append('Conferma con ', el('kbd', '⌘+Invio'), ' (Mac) o ', el('kbd', 'Alt+Invio'), ' (Windows).');
       submit.setAttribute('aria-keyshortcuts', 'Meta+Enter Alt+Enter');
-      form.append(actions); dialog.append(form); this.root.append(dialog);
+      submit.setAttribute('aria-describedby', shortcut.id);
+      form.append(shortcut, actions); dialog.append(form); this.root.append(dialog);
       form.addEventListener('keydown', event => {
         if (event.key !== 'Enter' || !(event.metaKey || event.altKey) || event.ctrlKey || event.shiftKey || event.isComposing) return;
         event.preventDefault();

@@ -153,8 +153,9 @@ freccia intermedie. I **+** restano sulla linea; i tratti consecutivi che
 inseriscono nello stesso punto hanno un unico **+**. L'evidenziazione
 del percorso attraversa anche i raccordi senza interrompere la linea.
 La scritta **DO** indica l’ingresso del DO-WHILE. Il **+** sulla linea centrale
-inserisce il primo blocco del corpo. Il ritorno Vero si ricongiunge all’ingresso
-e si evidenzia fino al primo blocco del corpo, oppure fino al rombo se il corpo è vuoto.
+inserisce il primo blocco del corpo. La punta della freccia del ritorno Vero indica
+il punto in cui il percorso si ricongiunge all’ingresso. La traccia si evidenzia
+fino al primo blocco del corpo, oppure fino al rombo se il corpo è vuoto.
 La traccia distingue il tratto condiviso dal ritorno, evitando di evidenziare
 il ramo Vero quando il ciclo viene raggiunto per la prima volta.
 

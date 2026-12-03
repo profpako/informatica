@@ -601,7 +601,7 @@ const FlowchartCore = (() => {
     connect(start.id,body.first||end.id,position(null,'body',0)); connect(body.tail,end.id,position(null,'body',fn.body.length));
     for(const e of edges) {
       const destination=byId(e.to);
-      e.endArrow = destination.shape !== 'join' || !!destination.loopEntry && e.from !== destination.owner;
+      e.endArrow = destination.shape !== 'join' || destination.loopEntry === true;
       if(destination && e.jump) {
         const lane=center+total.width/2+20;
         e.points=[[e.points[0][0],e.points[0][1]],[lane,e.points[0][1]+15],[lane,destination.y+destination.height/2],[destination.x+destination.width/2,destination.y+destination.height/2]];
