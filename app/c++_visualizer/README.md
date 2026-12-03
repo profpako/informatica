@@ -108,13 +108,13 @@ Le frecce di salto di Restituisci, Esci dal ciclo e Continua il ciclo non sono
 punti di inserimento. Durante l'esecuzione i menu di inserimento sono disattivati.
 Per decisioni e cicli, il menu **Posizione** permette di aggiungere istruzioni
 nei rami Vero/Falso o nel corpo. Sono disponibili riordino, eliminazione e Annulla.
-Seleziona un blocco e premi **Copia blocco**, poi scegli **Posizione** e
-**Incolla blocco**, oppure **Incolla blocco** nel menu di una freccia. Sono
-disponibili anche **Ctrl/Cmd+C** e **Ctrl/Cmd+V** quando il focus è sul diagramma;
-nei campi di testo le scorciatoie mantengono la funzione abituale. La copia
-include tutti i blocchi di rami e cicli, usa identificatori nuovi ed è indipendente
-dall’originale. Resta disponibile nella scheda corrente, anche fra subroutine;
-**Annulla** rimuove l’incollamento.
+Seleziona un blocco e premi **Copia blocco** o **Taglia blocco**, poi scegli
+**Posizione** e **Incolla blocco**, oppure incolla dal menu di una freccia.
+Sul diagramma puoi usare **Ctrl/Cmd+C**, **Ctrl/Cmd+X** e **Ctrl/Cmd+V**.
+Nei campi di testo valgono le normali scorciatoie del testo. Puoi copiare o
+spostare anche fra rami, corpi dei cicli e subroutine. I blocchi contenuti
+seguono il blocco selezionato. Il taglio lo lascia evidenziato fino all’incollamento.
+Premi **Esc** per annullare il taglio o **Annulla** per ripristinare lo spostamento.
 
 La testata riunisce modalità, nome e gestione dei file. **Altro** contiene
 **Nuovo diagramma**, **Esempio area** ed **Esporta PNG**. La barra **Subroutine**
@@ -137,9 +137,9 @@ I raccordi dei percorsi sono linee continue: non mostrano cerchietti né punte d
 freccia intermedie. I **+** restano sulla linea; i tratti consecutivi che
 inseriscono nello stesso punto hanno un unico **+**. L'evidenziazione
 del percorso attraversa anche i raccordi senza interrompere la linea.
-L’ingresso del DO-WHILE ha una punta per il percorso proveniente dal blocco
-precedente. Il ritorno Vero si ricongiunge lì e si evidenzia fino al primo blocco
-del corpo, oppure fino alla punta sopra il rombo quando il corpo è vuoto.
+La scritta **DO** indica l’ingresso del DO-WHILE. Il **+** sulla linea centrale
+inserisce il primo blocco del corpo. Il ritorno Vero si ricongiunge all’ingresso
+e si evidenzia fino al primo blocco del corpo, oppure fino al rombo se il corpo è vuoto.
 La traccia distingue il tratto condiviso dal ritorno, evitando di evidenziare
 il ramo Vero quando il ciclo viene raggiunto per la prima volta.
 

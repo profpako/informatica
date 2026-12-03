@@ -29,6 +29,8 @@ body.flow-mode .execution-settings{display:grid;grid-template-columns:minmax(0,1
 @media(max-width:700px){.flow-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto}.flow-toolbar>label{grid-column:1;grid-row:1}.flow-new-function,.flow-edit-diagram{grid-column:2;grid-row:1}.flow-properties{grid-column:1;grid-row:2;justify-self:start}.flow-undo{grid-column:2;grid-row:2;justify-self:end;margin-left:0}}
 .flow-node .flow-join-line{fill:none;stroke:#60738c;stroke-width:1.5;pointer-events:none}.flow-node.flow-active .flow-join-line{stroke:var(--blue);stroke-width:4}
 .flow-node.flow-traversed .flow-join-line{stroke:#245bb2;stroke-width:4}
+.flow-node.flow-cut>rect,.flow-node.flow-cut>polygon{stroke:#82500f;stroke-dasharray:4 3}
+.flow-node text.flow-do-label{font-weight:700}
 
 .flow-block-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.flow-block-actions>button{height:36px;white-space:nowrap}
 @container(max-width:580px){body.flow-mode .program-file{grid-template-columns:auto minmax(0,1fr)}.flow-file-actions{grid-column:1/-1;justify-content:flex-end}.flow-palette{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.flow-palette label{flex-direction:column;align-items:stretch}.flow-palette .flow-block-actions{grid-column:1/-1;justify-self:end}.flow-param{grid-template-columns:1fr 1fr}body.flow-mode .execution-settings{display:flex;flex-direction:column;align-items:stretch}body.flow-mode .execution-settings #run{align-self:flex-start}}

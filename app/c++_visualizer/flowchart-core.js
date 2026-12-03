@@ -438,21 +438,44 @@ const FlowchartCore = (() => {
         : shape === 'io' ? visualLines(text, shape).length === 1 ? 50 : visualLines(text, shape).length * 16 + 36
         : Math.max(shape === 'terminal' ? 44 : 62, visualLines(text, shape).length * 16 + (shape === 'terminal' ? 20 : 28)) };
   }
-  function insertAt(document, position, kind, copied = null) {
-    if (!Object.hasOwn(kinds, kind) || !position || !Number.isInteger(position.index)) fail('Punto di inserimento non valido.');
+  function insertionList(document, position) {
+    if (!position || !Number.isInteger(position.index)) fail('Punto di inserimento non valido.');
     const fn = document.functions.find(fn => fn.id === position.fn);
     const parent = position.parent ? locate(document, position.parent) : null;
     if (!fn || position.parent && parent?.fn.id !== fn.id || !['body','then','else'].includes(position.branch)) fail('Punto di inserimento non valido.');
     const list = position.parent ? parent.node[position.branch] : position.branch === 'body' ? fn.body : null;
     if (!Array.isArray(list) || position.index < 0 || position.index > list.length) fail('Punto di inserimento non valido.');
+    return list;
+  }
+  function insertValidated(document, list, index, node) {
+    list.splice(index, 0, node);
+    try { validate(document); } catch (error) { list.splice(index, 1); throw error; }
+    return node;
+  }
+  function insertAt(document, position, kind, copied = null) {
+    if (!Object.hasOwn(kinds, kind)) fail('Punto di inserimento non valido.');
+    const list = insertionList(document, position);
     const node = copied ? JSON.parse(JSON.stringify(copied)) : newNode(kind);
     if (copied) {
       const renew = node => { node.id = id(); for (const key of ['then','else','body']) if (Array.isArray(node[key])) node[key].forEach(renew); };
       renew(node);
     } else if (kind === 'call') node.callee = document.functions.find(f => f.id !== 'main')?.id || '';
-    list.splice(position.index, 0, node);
-    try { validate(document); } catch (error) { list.splice(position.index, 1); throw error; }
-    return node;
+    return insertValidated(document, list, position.index, node);
+  }
+  function moveAt(document, nodeId, position) {
+    const source = locate(document, nodeId);
+    if (!source) fail('Il blocco da spostare non è più nel diagramma.');
+    const list = insertionList(document, position);
+    const index = position.index - (list === source.list && position.index > source.index ? 1 : 0);
+    if (list === source.list && index === source.index) fail('Il blocco è già in questa posizione.');
+    source.list.splice(source.index, 1);
+    try {
+      if (position.parent && !locate(document, position.parent)) fail('Scegli una posizione fuori dal blocco da spostare.');
+      return insertValidated(document, list, index, source.node);
+    } catch (error) {
+      source.list.splice(source.index, 0, source.node);
+      throw error;
+    }
   }
   function pathBetween(graph, from, to, outcome = null) {
     const joins=new Set(graph.nodes.filter(node=>node.shape==='join').map(node=>node.id));
@@ -482,8 +505,9 @@ const FlowchartCore = (() => {
       edges=edges.filter(edge=>edge!==a&&edge!==b);
       const continuation=b.segments.map((segment,index)=>index?segment:{...segment,points:[a.points.at(-1),...segment.points]});
       edges.push({...a,to:b.to,points:a.points.concat(b.points),indices:a.indices.concat(b.indices),
-        heads:a.heads.concat(b.heads),arrow:a.arrow||b.arrow,endArrow:b.endArrow,segments:a.segments.concat(continuation)});
-      hidden.add(node.id);
+        heads:a.heads.concat(b.heads),arrow:a.arrow||b.arrow,endArrow:b.endArrow,segments:a.segments.concat(continuation),
+        insertionPoints: node.loopEntry ? b.points : a.insertionPoints || b.insertionPoints});
+      if (!node.loopEntry) hidden.add(node.id);
     }
     return {...graph,nodes:graph.nodes.filter(node=>!hidden.has(node.id)),edges};
   }
@@ -538,7 +562,7 @@ const FlowchartCore = (() => {
           exit = left.first && !left.tail && right.first && !right.tail ? null : join.id;
         } else if (['while','for','do'].includes(n.kind)) {
           const isDo = n.kind==='do';
-          entry = isDo ? addNode(n.id+':entry',x,y,'join','',n.id) : addNode(n.id,x,y,shapeFor(n.kind),label(n,document));
+          entry = isDo ? addNode(n.id+':entry',x,y,'join','DO',n.id) : addNode(n.id,x,y,shapeFor(n.kind),label(n,document));
           if(isDo){entry.loopEntry=true;entry.height=0;}
           if(n.kind==='for')entry.parts=forParts(n);
           const bodyY = y+entry.height+(n.kind==='while'?58:gap);
@@ -601,6 +625,6 @@ const FlowchartCore = (() => {
       make('output', { expression: '"Area: "\narea' })];
     return doc;
   }
-  return { types, kinds, blank, newNode, id, FlowError, validate, generate, label, forParts, blockLines, shapeFor, visualLines, insertAt, pathBetween, drawingGraph, layout, locate, example };
+  return { types, kinds, blank, newNode, id, FlowError, validate, generate, label, forParts, blockLines, shapeFor, visualLines, insertAt, moveAt, pathBetween, drawingGraph, layout, locate, example };
 })();
 if (typeof module !== 'undefined') module.exports = FlowchartCore;
