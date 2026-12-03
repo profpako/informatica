@@ -47,6 +47,10 @@ invalid.functions[0].body = [make('break')];
 assert.throws(() => C.generate(invalid), /dentro un ciclo/);
 invalid.functions[0].body = [make('declare', { name: '__segreto' })];
 assert.throws(() => C.generate(invalid), /nome C\+\+ valido/);
+const unnamed = make('declare', { name: ' ' });
+invalid.functions[0].body = [unnamed];
+assert.equal(C.label(unnamed, invalid), 'int nomeVariabile');
+assert.throws(() => C.generate(invalid), /nome C\+\+ valido/);
 invalid.functions[0].body = [make('output', { expression: '"Testo; { } #"' })];
 assert.match(C.generate(invalid).code, /Testo; \{ \} #/);
 for(const [expression,expected] of [

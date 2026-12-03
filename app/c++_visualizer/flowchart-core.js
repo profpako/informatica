@@ -1,6 +1,7 @@
 'use strict';
 const FlowchartCore = (() => {
   const types = ['int', 'float', 'double', 'char', 'bool', 'string'];
+  const declarationNamePlaceholder = 'nomeVariabile';
   const kinds = { declare: 'Dichiarazione', input: 'Input', output: 'Output', assign: 'Assegnamento',
     if: 'IF', while: 'WHILE', for: 'FOR', do: 'DO...WHILE',
     call: 'Chiamata', return: 'Restituisci', break: 'Esci dal ciclo', continue: 'Continua il ciclo' };
@@ -408,7 +409,7 @@ const FlowchartCore = (() => {
     return { code, lineMap, flow: { deferred } };
   }
   function label(node, document) {
-    if (node.kind === 'declare') return `${node.constant ? 'const ' : ''}${node.type} ${node.mode === 'pointer' ? '*' : node.mode === 'reference' ? '&' : ''}${node.name || 'nome'}${node.size ? '[' + node.size + ']' : ''}${node.init ? ' = ' + (node.size ? '{' + node.init + '}' : node.init) : ''}`;
+    if (node.kind === 'declare') return `${node.constant ? 'const ' : ''}${node.type} ${node.mode === 'pointer' ? '*' : node.mode === 'reference' ? '&' : ''}${node.name?.trim() || declarationNamePlaceholder}${node.size ? '[' + node.size + ']' : ''}${node.init ? ' = ' + (node.size ? '{' + node.init + '}' : node.init) : ''}`;
     if (node.kind === 'input') return 'INPUT\n' + (node.target || 'variabile');
     if (node.kind === 'output') return (node.ending || 'OUTLN') + '\n' + node.expression;
     if (node.kind === 'for') return forParts(node).map(part => part.text).join('; ');
@@ -625,6 +626,6 @@ const FlowchartCore = (() => {
       make('output', { expression: '"Area: "\narea' })];
     return doc;
   }
-  return { types, kinds, blank, newNode, id, FlowError, validate, generate, label, forParts, blockLines, shapeFor, visualLines, insertAt, moveAt, pathBetween, drawingGraph, layout, locate, example };
+  return { types, kinds, blank, newNode, id, FlowError, validate, generate, label, forParts, blockLines, shapeFor, visualLines, insertAt, moveAt, pathBetween, drawingGraph, layout, locate, example, declarationNamePlaceholder };
 })();
 if (typeof module !== 'undefined') module.exports = FlowchartCore;

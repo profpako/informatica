@@ -111,9 +111,12 @@ e torna al controllo dello stesso ciclo, passando prima per l’incremento in un
 Durante l'esecuzione i menu di inserimento sono disattivati.
 Per decisioni e cicli, il menu **Posizione** permette di aggiungere istruzioni
 nei rami Vero/Falso o nel corpo. Sono disponibili riordino, eliminazione e Annulla.
-Usa **Copia blocco** o **Taglia blocco** sotto il diagramma o nel menu del tasto
-destro sul blocco (anche **Maiusc+F10**). Poi scegli **Posizione** e **Incolla
-blocco**, oppure incolla dal menu di una freccia.
+Per spostare un blocco con il mouse, trascinalo sul **+** di una freccia, anche
+all’interno di un ramo o di un ciclo. Il punto di rilascio si evidenzia.
+Il tasto destro sul blocco (anche **Maiusc+F10**) apre **Modifica**, **Copia blocco**,
+**Taglia blocco**, **Sposta su**, **Sposta giù** ed **Elimina blocco**. Dopo una
+copia o un taglio scegli **Posizione** e **Incolla blocco**, oppure incolla dal
+menu di una freccia.
 Sul diagramma puoi usare **Ctrl/Cmd+C**, **Ctrl/Cmd+X** e **Ctrl/Cmd+V**.
 Nei campi di testo valgono le normali scorciatoie del testo. Puoi copiare o
 spostare anche fra rami, corpi dei cicli e subroutine. I blocchi contenuti
@@ -132,7 +135,10 @@ passo** ed **Esegui tutto** sono subito sotto. Su finestre strette i gruppi si
 dispongono su più righe.
 
 Aggiungi o clicca su IF, FOR, WHILE o DO-WHILE per impostare il blocco in una
-finestra. Il FOR ha campi distinti per inizializzazione, condizione e incremento.
+finestra. **Modifica** nel menu del tasto destro apre la stessa finestra anche per
+input, output, dichiarazioni e altri blocchi con campi. Il FOR ha campi distinti
+per inizializzazione, condizione e incremento. In una dichiarazione senza nome,
+`nomeVariabile` appare in grigio come segnaposto.
 Nelle finestre conferma con **⌘+Invio** su Mac o **Alt+Invio** su Windows.
 Nei campi a più righe, **Invio** da solo va a capo.
 Chiudi la finestra e premi **Canc** (Backspace su Mac) per eliminare il blocco

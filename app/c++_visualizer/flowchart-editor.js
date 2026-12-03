@@ -17,6 +17,7 @@ const FlowchartEditor = (() => {
       ['update', 'Incremento (facoltativo)', 'Es. i = i + 1']
     ]
   };
+  const scalarTypes = C.types.map(type => [type, type]);
   const el = (tag, text, className) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -38,6 +39,15 @@ const FlowchartEditor = (() => {
     if (shape === 'io') return svg('polygon',{points:`${-half+width*.075},0 ${half},0 ${half-width*.075},${height} ${-half},${height}`});
     if (shape === 'join') return svg('path',{d:`M 0 0 V ${height}`,class:'flow-join-line'});
     return svg('rect',{x:-half,y:0,width,height,rx:shape==='terminal'?height/2:3});
+  }
+  function endArrow(points) {
+    const [x, y] = points.at(-1);
+    const previous = points.findLast(([px, py]) => px !== x || py !== y);
+    if (!previous) return null;
+    const length = Math.hypot(x - previous[0], y - previous[1]);
+    const dx = (x - previous[0]) / length, dy = (y - previous[1]) / length;
+    const bx = x - 10 * dx, by = y - 10 * dy;
+    return [[bx - 5 * dy, by + 5 * dx], [bx + 5 * dy, by - 5 * dx], [x, y]];
   }
   function blockIcon(kind) {
     const shape = C.shapeFor(kind);
@@ -131,6 +141,15 @@ const FlowchartEditor = (() => {
       this.scopeNote=el('p','Importato da C++: dichiarazioni e durata delle variabili seguono gli ambiti C++, compreso il contatore locale al FOR.','flow-status');this.scopeNote.hidden=true;
       this.canvas = el('div', undefined, 'flow-canvas'); this.canvas.tabIndex = 0;
       this.canvas.addEventListener('scroll',()=>this.hideForTooltip());
+      this.canvas.addEventListener('pointerdown', event => this.startBlockDrag(event));
+      this.canvas.addEventListener('pointermove', event => this.updateBlockDrag(event));
+      this.canvas.addEventListener('pointerup', event => this.dropBlock(event));
+      this.canvas.addEventListener('lostpointercapture', event => {
+        if (this.blockDrag?.pointerId === event.pointerId) this.endBlockDrag();
+      });
+      this.canvas.addEventListener('click', event => {
+        if (event.detail && this.ignoreDragClick) { event.preventDefault(); event.stopImmediatePropagation(); }
+      }, true);
       this.canvas.addEventListener('click', event => {
         if (this.selected && !event.target.closest('.flow-node[role="button"]')) this.selectBlock(null, this.canvas);
       });
@@ -154,6 +173,9 @@ const FlowchartEditor = (() => {
       this.root.append(palette);
       this.root.addEventListener('keydown',event=>{
         if(event.target.isContentEditable || event.target.closest('dialog,input,textarea,select,[role="menu"]'))return;
+        if (event.key === 'Escape' && this.blockDrag?.active) {
+          event.preventDefault(); this.endBlockDrag(); return;
+        }
         if (event.key === 'Escape' && this.clipboard?.cut && !this.kindMenu.matches(':popover-open')) {
           event.preventDefault();
           this.clipboard = null; this.pasteButton.disabled = true;
@@ -180,7 +202,7 @@ const FlowchartEditor = (() => {
       this.kindMenu.setAttribute('aria-label','Scegli il tipo di blocco'); this.kindSelect.setAttribute('aria-controls',this.kindMenu.id);
       this.kindMenu.addEventListener('toggle',event=>{if(event.newState==='closed')this.menuAnchor?.setAttribute('aria-expanded','false');});
       this.kindMenu.addEventListener('keydown',event=>{
-        const items=[...this.kindMenu.querySelectorAll('[role="menuitem"]')], index=items.indexOf(document.activeElement);
+        const items=[...this.kindMenu.querySelectorAll('[role="menuitem"]:not(:disabled)')], index=items.indexOf(document.activeElement);
         let next;
         if(event.key==='ArrowDown')next=(index+1)%items.length;
         else if(event.key==='ArrowUp')next=(index-1+items.length)%items.length;
@@ -241,15 +263,7 @@ const FlowchartEditor = (() => {
       const anchor = this.selectBlock(id, group);
       this.kindMenu.replaceChildren();
       this.kindMenu.setAttribute('aria-label', 'Azioni del blocco');
-      const actions = this.running ? [['Copia blocco', false]] : [['Copia blocco', false], ['Taglia blocco', true]];
-      for (const [label, cut] of actions) {
-        const button = this.button(label, () => {
-          this.closeKindMenu();
-          anchor.focus({preventScroll:true});
-          this.setClipboard(cut);
-        }, this.kindMenu, 'flow-kind-option');
-        button.setAttribute('role', 'menuitem');
-      }
+      this.addBlockActions(this.kindMenu, C.locate(this.document, id), anchor);
       this.showBlockMenu(anchor, point);
     }
     showBlockMenu(anchor, point) {
@@ -261,7 +275,7 @@ const FlowchartEditor = (() => {
       const top=below+8+menu.height<=window.innerHeight?below+8:Math.max(8,(point?.y??box.top)-menu.height-8);
       this.kindMenu.style.left=Math.max(8,Math.min(left,window.innerWidth-menu.width-8))+'px';
       this.kindMenu.style.top=top+'px';
-      this.kindMenu.querySelector('[role="menuitem"]')?.focus({preventScroll:true});
+      this.kindMenu.querySelector('[role="menuitem"]:not(:disabled)')?.focus({preventScroll:true});
     }
     setMetadata(fields) {
       Object.assign(this.document, fields);
@@ -347,7 +361,7 @@ const FlowchartEditor = (() => {
       if (multiline) { input.rows = 4; input.spellcheck = false; }
       else if (!options) input.type = 'text';
       input.value = value ?? ''; input.disabled = this.running;
-      input.addEventListener('change', () => this.mutate(() => apply(input.value)));
+      if (apply) input.addEventListener('change', () => this.mutate(() => apply(input.value)));
       label.append(input);
       if (hint) {
         const description = el('small', hint); description.id = C.id();
@@ -447,6 +461,42 @@ const FlowchartEditor = (() => {
       if (mode === 'line') return 'Una variabile string per riga. Una nuova variabile senza tipo nasce string.';
       return 'Una per riga, per esempio base, int altezza o v[i]. Se ometti il tipo, il diagramma lo deduce dall’uso.';
     }
+    blockFields(node, adding = false) {
+      const {kind} = node;
+      if (Object.hasOwn(controlFields, kind)) return controlFields[kind];
+      if (Object.hasOwn(ioFields, kind)) {
+        const content = [...ioFields[kind], this.ioHint(kind, node.mode), true, null, true];
+        if (adding) return [content];
+        return kind === 'input' ? [content,
+          ['mode', 'Tipo lettura', '', false, [['token','Parola o numero · cin'],['line','Riga completa · getline']]],
+          ['prompt', 'Domanda nella console (facoltativa)']
+        ] : [content, ['ending', 'Fine output', '', false, [['OUTLN','OUTLN · vai a capo alla fine'],['OUT','OUT · continua sulla stessa riga']]]];
+      }
+      if (kind === 'declare') return [
+        ['name', 'Nome variabile'],
+        ['type', 'Tipo', '', false, scalarTypes],
+        ['mode', 'Forma', '', false, [['value','Variabile / array'],['pointer','Puntatore *'],['reference','Riferimento &']]],
+        ['size', 'Dimensione array (facoltativa)', 'Esempio: 5 oppure N costante.'],
+        ['init', 'Valore iniziale (facoltativo)', 'Array: valori separati da virgole, senza parentesi graffe.'],
+        ['constant', 'Costante', '', false, [['false','No'],['true','Sì · const']]]
+      ];
+      if (kind === 'assign') return [['expression', 'Assegnamenti', 'Uno per riga: area = base * altezza oppure i = i + 1. Una nuova variabile ricava il tipo dal primo assegnamento.', false, null, true]];
+      if (kind === 'call') return [
+        ...(node.declareType ? [['declareType', 'Tipo del risultato dichiarato', '', false, scalarTypes]] : []),
+        ['callee', 'Subroutine chiamata', '', false, [['','Scegli una subroutine'],...this.document.functions.filter(fn=>fn.id!=='main').map(fn=>[fn.id,fn.name+'()'])]],
+        ['args', 'Argomenti', 'Nell’ordine dei parametri; per un indirizzo usa &nome.'],
+        ['result', 'Destinazione risultato (facoltativa)', 'Lascia vuoto per una procedura void.']
+      ];
+      if (kind === 'return') return [['expression', 'Valore restituito', 'Per una procedura void lascia vuoto.']];
+      return [];
+    }
+    blockField(parent, node, definition, apply, adding = false) {
+      const [key, caption, hint, , options, multiline] = definition;
+      const value = adding && multiline ? '' : key === 'constant' ? String(!!node.constant) : node[key] ?? options?.[0][0];
+      const input = this.field(parent, caption, value, apply, options, hint, multiline);
+      if (key === 'name') input.placeholder = C.declarationNamePlaceholder;
+      return input;
+    }
     renderInspector() {
       this.inspector.replaceChildren();
       const found = C.locate(this.document,this.selected), node = found?.node;
@@ -461,31 +511,13 @@ const FlowchartEditor = (() => {
       if (!node) { this.inspector.append(el('p',this.running?'Seleziona un blocco per consultarne i campi.':'Clicca su una freccia (+) oppure aggiungi un blocco qui sotto.')); return; }
       this.inspector.append(el('h3',C.kinds[node.kind]));
       const fields = el('div',undefined,'flow-field-grid');
-      const field = (caption,key,options=null,hint='',multiline=false) => this.field(fields,caption,node[key],value=>{node[key]=value;},options,hint,multiline);
-      if(node.kind==='declare') {
-        field('Tipo','type',C.types.map(t=>[t,t])); field('Nome variabile','name');
-        field('Forma','mode',[['value','Variabile / array'],['pointer','Puntatore *'],['reference','Riferimento &']]);
-        field('Dimensione array (facoltativa)','size',null,'Esempio: 5 oppure N costante.');
-        field('Valore iniziale (facoltativo)','init',null,'Array: valori separati da virgole, senza parentesi graffe.');
-        this.field(fields,'Costante',String(node.constant),value=>{node.constant=value==='true';},[['false','No'],['true','Sì · const']]);
-      } else if(node.kind==='input') {
-        if(node.grouping==='chain')this.inspector.append(el('p','Lettura C++ concatenata: la console mostra un’unica risposta per le variabili del blocco.','flow-hint'));
-        field(ioFields.input[1],'target',null,this.ioHint('input', node.mode),true);
-        this.field(fields,'Tipo lettura',node.mode||'token',value=>{node.mode=value;},[['token','Parola o numero · cin'],['line','Riga completa · getline']]);
-        field('Domanda nella console (facoltativa)','prompt');
-      } else if(node.kind==='output') {
-        field(ioFields.output[1],'expression',null,this.ioHint('output'),true);
-        field('Fine output','ending',[['OUTLN','OUTLN · vai a capo alla fine'],['OUT','OUT · continua sulla stessa riga']]);
-      } else if(node.kind==='assign') field('Assegnamenti','expression',null,'Uno per riga: area = base * altezza oppure i = i + 1. Una nuova variabile ricava il tipo dal primo assegnamento.',true);
-      else if(Object.hasOwn(controlFields, node.kind)) {
-        if (this.running) for (const [key, caption] of controlFields[node.kind]) field(caption, key);
-      } else if(node.kind==='call') {
-        if(node.declareType)field('Tipo del risultato dichiarato','declareType',C.types.map(t=>[t,t]));
-        field('Subroutine chiamata','callee',[['','Scegli una subroutine'],...this.document.functions.filter(f=>f.id!=='main').map(f=>[f.id,f.name+'()'])]);
-        field('Argomenti','args',null,'Nell’ordine dei parametri; per un indirizzo usa &nome.');
-        field('Destinazione risultato (facoltativa)','result',null,'Lascia vuoto per una procedura void.');
-      } else if(node.kind==='return') field('Valore restituito','expression',null,'Per una procedura void lascia vuoto.');
-      else this.inspector.append(el('p',node.kind==='break'?'Termina il ciclo che contiene questo blocco.':'Passa al prossimo controllo del ciclo, eseguendo prima l’aggiornamento se è un for.'));
+      if (node.kind === 'input' && node.grouping === 'chain') this.inspector.append(el('p','Lettura C++ concatenata: la console mostra un’unica risposta per le variabili del blocco.','flow-hint'));
+      const definitions = this.blockFields(node);
+      if (!definitions.length) this.inspector.append(el('p',node.kind==='break'?'Termina il ciclo che contiene questo blocco.':'Passa al prossimo controllo del ciclo, eseguendo prima l’aggiornamento se è un for.'));
+      if (this.running || !Object.hasOwn(controlFields, node.kind)) for (const definition of definitions) {
+        const [key] = definition;
+        this.blockField(fields, node, definition, value => { node[key] = key === 'constant' ? value === 'true' : value; });
+      }
       if (fields.childElementCount) this.inspector.append(fields);
       const actions = el('div',undefined,'flow-files');
       if (!this.running && Object.hasOwn(controlFields, node.kind)) {
@@ -493,18 +525,37 @@ const FlowchartEditor = (() => {
           () => this.configureBlock(node, edit), actions);
         edit.setAttribute('aria-haspopup', 'dialog');
       }
-      const copy=this.button('Copia blocco',()=>this.setClipboard(false),actions);copy.title='Copia anche il contenuto di rami e cicli (Ctrl/Cmd+C)';
-      const cut = this.button('Taglia blocco', () => this.setClipboard(true), actions);
-      cut.disabled = this.running; cut.title = 'Sposta il blocco con i suoi rami e cicli (Ctrl/Cmd+X)';
-      cut.setAttribute('aria-keyshortcuts', 'Control+X Meta+X');
-      for(const [text,delta] of [['Sposta su',-1],['Sposta giù',1]]) {
-        const button=this.button(text,()=>this.mutate(()=>{const target=found.index+delta;[found.list[found.index],found.list[target]]=[found.list[target],found.list[found.index]];}),actions);
-        button.disabled=this.running||found.index+delta<0||found.index+delta>=found.list.length;
+      this.addBlockActions(actions, found);
+      this.inspector.append(actions);
+    }
+    addBlockActions(parent, found, anchor = null) {
+      const add = (label, action, disabled = false) => {
+        const button = this.button(label, () => {
+          if (anchor) { this.closeKindMenu(); anchor.focus({preventScroll:true}); }
+          action();
+        }, parent, anchor ? 'flow-kind-option' : undefined);
+        if (anchor) button.setAttribute('role', 'menuitem');
+        button.disabled = disabled;
+        return button;
+      };
+      const {node, list, index, fn, parent: container, branch} = found;
+      if (anchor && !this.running) {
+        add('Modifica', () => this.configureBlock(node, anchor), ['break','continue'].includes(node.kind))
+          .setAttribute('aria-haspopup', 'dialog');
       }
-      const remove=this.button('Elimina blocco',()=>this.removeNode(),actions);remove.disabled=this.running;
+      const copy = add('Copia blocco', () => this.setClipboard(false));
+      copy.title = 'Copia anche il contenuto di rami e cicli (Ctrl/Cmd+C)';
+      if (anchor && this.running) return;
+      const cut = add('Taglia blocco', () => this.setClipboard(true), this.running);
+      cut.title = 'Sposta il blocco con i suoi rami e cicli (Ctrl/Cmd+X)';
+      cut.setAttribute('aria-keyshortcuts', 'Control+X Meta+X');
+      // The drop index is measured before the source block is removed.
+      for (const [label, offset, boundary] of [['Sposta su', -1, index === 0], ['Sposta giù', 2, index === list.length - 1]]) {
+        add(label, () => this.moveNode(node.id, {fn: fn.id, parent: container?.id || null, branch, index: index + offset}), this.running || boundary);
+      }
+      const remove = add('Elimina blocco', () => this.removeNode(), this.running);
       remove.title = 'Elimina il blocco selezionato (Canc o Backspace)';
       remove.setAttribute('aria-keyshortcuts', 'Delete Backspace');
-      this.inspector.append(actions);
     }
     removeNode() {
       const found = C.locate(this.document, this.selected);
@@ -532,11 +583,68 @@ const FlowchartEditor = (() => {
       if (!this.clipboard || this.running) return;
       const {node, cut} = this.clipboard;
       if (!cut) { this.insertNode(position, node.kind, node); return; }
+      this.moveNode(node.id, position);
+    }
+    moveNode(id, position) {
       this.mutate(() => {
-        this.selected = C.moveAt(this.document, node.id, position).id;
-        this.clipboard = null;
+        this.selected = C.moveAt(this.document, id, position).id;
+        if (this.clipboard?.cut && this.clipboard.node.id === id) this.clipboard = null;
       });
       this.focusSelectedBlock();
+    }
+    startBlockDrag(event) {
+      this.ignoreDragClick = false;
+      if (this.running || event.pointerType !== 'mouse' || event.button !== 0 || event.ctrlKey) return;
+      const group = event.target.closest('.flow-node[role="button"]');
+      if (!group) return;
+      const source = C.locate(this.document, group.dataset.owner);
+      this.blockDrag = {group, source, pointerId: event.pointerId, x: event.clientX, y: event.clientY};
+      group.setPointerCapture(event.pointerId);
+    }
+    updateBlockDrag(event) {
+      const drag = this.blockDrag;
+      if (drag?.pointerId !== event.pointerId) return;
+      if (!drag.active) {
+        if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+        drag.active = this.ignoreDragClick = true;
+        this.closeKindMenu(); this.hideForTooltip();
+        this.canvas.classList.add('flow-dragging');
+        drag.group.classList.add('flow-drag-source');
+      }
+      const edge = this.dropEdge(event, drag.source);
+      if (edge === drag.edge) return;
+      drag.edge?.classList.remove('flow-drop-target');
+      edge?.classList.add('flow-drop-target');
+      drag.edge = edge;
+    }
+    dropEdge(event, source) {
+      const edge = document.elementFromPoint(event.clientX, event.clientY)?.closest('.flow-edge[data-insertable="true"]');
+      if (!edge || !this.canvas.contains(edge)) return null;
+      const {parent, branch, index} = edge.dataset;
+      if (parent === (source.parent?.id || '') && branch === source.branch &&
+          [source.index, source.index + 1].includes(Number(index))) return null;
+      for (let id = parent; id; id = C.locate(this.document, id)?.parent?.id) {
+        if (id === source.node.id) return null;
+      }
+      return edge;
+    }
+    dropBlock(event) {
+      const drag = this.blockDrag;
+      if (drag?.pointerId !== event.pointerId) return;
+      const edge = drag.active && this.dropEdge(event, drag.source);
+      this.endBlockDrag();
+      if (!edge) return;
+      const {parent, branch, index} = edge.dataset;
+      this.moveNode(drag.source.node.id, {fn: this.fnId, parent: parent || null, branch, index: Number(index)});
+    }
+    endBlockDrag() {
+      const drag = this.blockDrag;
+      if (!drag) return;
+      this.blockDrag = null;
+      this.canvas.classList.remove('flow-dragging');
+      drag.group.classList.remove('flow-drag-source');
+      drag.edge?.classList.remove('flow-drop-target');
+      if (drag.group.hasPointerCapture(drag.pointerId)) drag.group.releasePointerCapture(drag.pointerId);
     }
     insertionPosition() {
       const fn=this.document.functions.find(f=>f.id===this.fnId), found=C.locate(this.document,this.selected), where=this.insertion.value;
@@ -555,27 +663,21 @@ const FlowchartEditor = (() => {
     configureBlock(node, anchor, position = null) {
       if (this.running) return;
       this.hideForTooltip();
-      const {kind} = node, multiline = Object.hasOwn(ioFields, kind);
-      const fields = multiline ? [[...ioFields[kind], this.ioHint(kind, node.mode), true]] : controlFields[kind];
+      const {kind} = node, fields = this.blockFields(node, position !== null);
+      if (!fields.length) return;
       const dialog = el('dialog', undefined, 'flow-block-dialog');
       const title = el('h3', (position ? 'Nuovo blocco ' : 'Modifica ') + C.kinds[kind]); title.id = C.id();
       dialog.setAttribute('aria-labelledby', title.id);
       const form = el('form');
       form.append(title);
-      const inputs = fields.map(([key, caption, example, required]) => {
-        const label = el('label', caption, 'flow-field');
-        const input = el(multiline ? 'textarea' : 'input');
-        if (multiline) input.rows = 4;
-        input.value = position && multiline ? '' : node[key] ?? '';
+      const inputs = fields.map(definition => {
+        const [key, , , required] = definition;
+        const input = this.blockField(form, node, definition, null, position !== null);
         input.maxLength = 1000; input.required = !!required; input.spellcheck = false;
         input.autocomplete = 'off'; input.autocapitalize = 'off';
-        input.setAttribute('aria-label', caption);
         input.autofocus = !!required && (position !== null || fields.length === 1);
-        const hint = el('small', example); hint.id = C.id();
-        input.setAttribute('aria-describedby', hint.id);
-        label.append(input, hint); form.append(label);
         input.addEventListener('input', () => input.setCustomValidity(''));
-        return [key, input];
+        return [key, input, input.value];
       });
       const actions = el('div', undefined, 'flow-files');
       this.button('Annulla', () => dialog.close(), actions);
@@ -596,7 +698,8 @@ const FlowchartEditor = (() => {
             input.setCustomValidity('Compila questo campo.'); input.reportValidity(); return;
           }
         }
-        const content = Object.fromEntries(inputs.map(([key, input]) => [key, input.value.trim()]));
+        const content = Object.fromEntries(inputs.filter(([, input, initial]) => position || input.value !== initial)
+          .map(([key, input]) => [key, key === 'constant' ? input.value === 'true' : input.value.trim()]));
         dialog.close('save');
         if (position) this.commitNode(position, kind, null, content);
         else if (Object.entries(content).some(([key, value]) => value !== node[key])) this.mutate(() => Object.assign(node, content));
@@ -631,7 +734,7 @@ const FlowchartEditor = (() => {
       return focus;
     }
     renderGraph() {
-      this.closeKindMenu(); this.hideForTooltip();
+      this.endBlockDrag(); this.closeKindMenu(); this.hideForTooltip();
       const scroll=[this.canvas.scrollLeft,this.canvas.scrollTop]; this.canvas.replaceChildren();
       let graph;
       try { graph=C.layout(this.document,this.fnId); } catch(error) { this.canvas.append(el('p',error.message)); return; }
@@ -639,8 +742,7 @@ const FlowchartEditor = (() => {
       const visible=C.drawingGraph(graph);
       const scale=document.body.classList.contains('large')?1.2:1;
       const drawing=svg('svg',{viewBox:`0 0 ${graph.width} ${graph.height}`,width:graph.width*scale,height:graph.height*scale,role:'group','aria-label':'Flowchart di '+this.document.functions.find(f=>f.id===this.fnId).name});
-      const defs=svg('defs'); const marker=svg('marker',{id:'flow-arrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'});
-      marker.append(svg('path',{d:'M 0 0 L 10 5 L 0 10 z',fill:'context-stroke'}));defs.append(marker);drawing.append(defs);
+      const arrows = svg('g', {class:'flow-arrow-layer','aria-hidden':'true','pointer-events':'none'});
       for(const edge of visible.edges) {
         const group=svg('g',{'class':'flow-edge','data-from':edge.from,'data-to':edge.to});
         group.dataset.routeEdges=edge.indices.join(' ');
@@ -649,9 +751,16 @@ const FlowchartEditor = (() => {
         for(const segment of edge.segments) {
           const part=segment.points.map(([x,y],i)=>(i?'L':'M')+x+' '+y).join(' ');
           const path=svg('path',{d:part,class:'flow-edge-line','data-edges':segment.indices.join(' ')});
-          if(segment.endArrow)path.setAttribute('marker-end','url(#flow-arrow)');
           group.append(path);
-          if(segment.head)group.append(svg('polygon',{points:segment.head.map(point=>point.join(',')).join(' '),class:'flow-arrowhead','data-edges':segment.indices.join(' '),'aria-hidden':'true'}));
+          const points = segment.head || (segment.endArrow && endArrow(segment.points));
+          if (points) {
+            const head = svg('polygon', {class:'flow-arrowhead', points:points.map(point=>point.join(',')).join(' ')});
+            head.dataset.edges = segment.indices.join(' ');
+            head.id = 'flow-head-' + arrows.childElementCount;
+            const definition = svg('defs'); definition.append(head); group.append(definition);
+            // Reference the styled edge geometry in a non-interactive layer above the blocks.
+            arrows.append(svg('use', {href:'#' + head.id}));
+          }
         }
         if(edge.heads.length)group.dataset.arrow=edge.arrow;
         if(edge.insertion&&!this.running) {
@@ -675,6 +784,7 @@ const FlowchartEditor = (() => {
       }
       for(const node of visible.nodes) {
         const group=svg('g',{transform:`translate(${node.x} ${node.y})`,'class':'flow-node '+node.shape,'data-node':node.id,'data-owner':node.owner});
+        const block = C.locate(this.document, node.owner)?.node;
         if(node.shape!=='for'&&node.shape!=='join'){const title=svg('title');title.textContent=node.text;group.append(title);}
         group.append(contour(node.shape,node.width,node.height));
         if (node.badge) {
@@ -700,9 +810,19 @@ const FlowchartEditor = (() => {
           text.textContent = node.text; group.append(text);
         } else if(node.shape!=='join') {
           const text=svg('text',{'text-anchor':'middle',y:node.height/2-(lines.length-1)*8+4+(node.badge?6:0)});
-          lines.forEach((line,index)=>{const span=svg('tspan',{x:0,dy:index?16:0});span.textContent=line.trim();text.append(span);});group.append(text);
+          let missingName = block?.kind === 'declare' && !block.name?.trim();
+          lines.forEach((line,index)=>{
+            const span=svg('tspan',{x:0,dy:index?16:0});
+            const name = C.declarationNamePlaceholder, start = missingName ? line.indexOf(name) : -1;
+            if (start < 0) span.textContent = line;
+            else {
+              const placeholder = svg('tspan', {class:'flow-name-placeholder'}); placeholder.textContent = name;
+              span.append(line.slice(0, start), placeholder, line.slice(start + name.length));
+              missingName = false;
+            }
+            text.append(span);
+          });group.append(text);
         }
-        const block = C.locate(this.document, node.owner)?.node;
         if(node.shape!=='join' && block) {
           const cut = this.clipboard?.cut && this.clipboard.node.id === block.id;
           group.setAttribute('role','button');group.setAttribute('tabindex','0');group.setAttribute('aria-label',C.kinds[block.kind]+': '+node.text+(cut?' · da spostare':''));
@@ -734,6 +854,7 @@ const FlowchartEditor = (() => {
         }
         if(node.owner===this.selected)group.classList.add('flow-selected');drawing.append(group);
       }
+      drawing.append(arrows);
       this.canvas.append(drawing);this.canvas.scrollLeft=scroll[0];this.canvas.scrollTop=scroll[1];this.paintTrace();
     }
     pointAt(trace,index) {

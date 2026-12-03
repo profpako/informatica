@@ -31,6 +31,13 @@ body.flow-mode .execution-settings{display:grid;grid-template-columns:minmax(0,1
 .flow-node.flow-traversed .flow-join-line{stroke:#245bb2;stroke-width:4}
 .flow-node.flow-cut>rect,.flow-node.flow-cut>polygon{stroke:#82500f;stroke-dasharray:4 3}
 .flow-node text.flow-do-label{font-weight:700}
+#flow-pane:not(.flow-running) .flow-node[role=button]{cursor:grab;user-select:none}
+#flow-pane .flow-dragging,#flow-pane .flow-dragging :is(.flow-node[role=button],.flow-edge[data-insertable=true],.flow-for-part){cursor:grabbing}
+.flow-drag-source{opacity:.55}
+.flow-edge.flow-drop-target .flow-edge-line{stroke:var(--blue);stroke-width:3}
+.flow-drop-target .flow-insert-disc{fill:var(--blue);stroke:var(--blue)}
+.flow-edge.flow-drop-target .flow-insert-plus{fill:white}
+.flow-node .flow-name-placeholder{fill:#66768b}
 
 .flow-block-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.flow-block-actions>button{height:36px;white-space:nowrap}
 @container(max-width:580px){body.flow-mode .program-file{grid-template-columns:auto minmax(0,1fr)}.flow-file-actions{grid-column:1/-1;justify-content:flex-end}.flow-palette{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.flow-palette label{flex-direction:column;align-items:stretch}.flow-palette .flow-block-actions{grid-column:1/-1;justify-self:end}.flow-param{grid-template-columns:1fr 1fr}body.flow-mode .execution-settings{display:flex;flex-direction:column;align-items:stretch}body.flow-mode .execution-settings #run{align-self:flex-start}}
